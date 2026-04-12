@@ -1,27 +1,22 @@
 'use client';
 
 import { useState, useRef } from 'react';
-import {
-  shanxiTemplateStyles,
-  defaultCustomStyles,
-  TemplateStyles,
-  formatAndDownload,
-} from '@/lib/thesis-formatter';
 
 interface ThesisFormatterProps {
   inputText: string;
 }
 
 export default function ThesisFormatter({ inputText }: ThesisFormatterProps) {
-  const [selectedTemplate, setSelectedTemplate] = useState<'shanxi' | 'custom'>('shanxi');
   const [isProcessing, setIsProcessing] = useState(false);
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
+  const [status, setStatus] = useState<string>('');
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   const handleFileSelect = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (file) {
       setSelectedFile(file);
+      setStatus('');
     }
   };
 
@@ -32,12 +27,44 @@ export default function ThesisFormatter({ inputText }: ThesisFormatterProps) {
     }
 
     setIsProcessing(true);
+    setStatus('正在解析原论文...');
 
     try {
-      const styles = selectedTemplate === 'shanxi' ? shanxiTemplateStyles : defaultCustomStyles;
-      await formatAndDownload(selectedFile, styles);
+      const formData = new FormData();
+      formData.append('file', selectedFile);
+
+      setStatus('正在调用 Python 处理引擎...');
+      
+      const response = await fetch('/api/format-thesis', {
+        method: 'POST',
+        body: formData,
+      });
+
+      if (!response.ok) {
+        const errorData = await response.json();
+        throw new Error(errorData.error || '处理失败');
+      }
+
+      setStatus('正在下载格式化论文...');
+      
+      // 获取文件 blob
+      const blob = await response.blob();
+      
+      // 创建下载链接
+      const url = window.URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = selectedFile.name.replace('.docx', '') + '_格式化.docx';
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      window.URL.revokeObjectURL(url);
+      
+      setStatus('✅ 下载完成！');
+      
     } catch (error) {
       console.error('格式化失败:', error);
+      setStatus('❌ ' + (error as Error).message);
       alert('格式化失败：' + (error as Error).message);
     } finally {
       setIsProcessing(false);
@@ -48,27 +75,41 @@ export default function ThesisFormatter({ inputText }: ThesisFormatterProps) {
     <div className="card">
       <div className="flex items-center justify-between mb-6">
         <h2 className="text-lg font-semibold text-gray-800">📑 毕业论文格式化</h2>
-        <span className="badge bg-green-100 text-green-700">语义解析 + 模板渲染</span>
+        <span className="badge bg-green-100 text-green-700">Python 引擎</span>
       </div>
 
-      {/* 架构说明 */}
+      {/* 技术说明 */}
       <div className="mb-6 p-4 bg-green-50 rounded-xl border border-green-200">
-        <h4 className="text-sm font-medium text-green-800 mb-2">✅ 正确架构 v4</h4>
+        <h4 className="text-sm font-medium text-green-800 mb-2">✅ 使用 Python 专业库</h4>
         <div className="text-xs text-green-700 space-y-1">
-          <p>1️⃣ 解析原论文 → 语义结构 JSON（封面/摘要/章节/参考文献）</p>
-          <p>2️⃣ 读取模板样式规则（不含示例文本）</p>
-          <p>3️⃣ 封面字段独立渲染，正文按标题层级套样式</p>
-          <p>4️⃣ 生成完整 DOCX（含 section/页码/页眉页脚）</p>
+          <p>• <strong>python-docx</strong>：专业 Word 文档操作</p>
+          <p>• <strong>mammoth</strong>：纯文本 + 语义结构提取</p>
+          <p>• <strong>lxml</strong>：解析 XML，清理污染</p>
+          <p>• <strong>beautifulsoup4</strong>：HTML/XML 清理</p>
         </div>
         <p className="text-xs text-green-600 mt-2 font-medium">
-          模板规则和示例文本彻底分离，不会混入"张某某/XXX"等示例内容
+          模板规则和示例文本彻底分离，不会混入模板示例内容
         </p>
+      </div>
+
+      {/* 处理流程 */}
+      <div className="mb-6 p-4 bg-blue-50 rounded-xl">
+        <h4 className="text-sm font-medium text-blue-800 mb-2">📋 处理流程</h4>
+        <ol className="text-xs text-blue-700 space-y-1 list-decimal list-inside">
+          <li>python-docx 解析原论文文档结构</li>
+          <li>提取封面字段（题目/姓名/学院/学号/导师）</li>
+          <li>提取中英文摘要和关键词</li>
+          <li>识别章节层级（一级/二级/三级标题）</li>
+          <li>提取参考文献和致谢</li>
+          <li>按山西大学样式规则渲染新文档</li>
+          <li>生成完整 .docx 文件下载</li>
+        </ol>
       </div>
 
       {/* 上传论文 */}
       <div className="mb-6">
         <label className="block text-sm font-medium text-gray-700 mb-3">
-          📄 第一步：上传论文
+          📄 上传毕业论文
         </label>
         <div className="flex gap-2 mb-2">
           <label className="btn-secondary text-sm py-2 px-4 cursor-pointer flex items-center gap-2">
@@ -88,76 +129,18 @@ export default function ThesisFormatter({ inputText }: ThesisFormatterProps) {
           )}
         </div>
         <p className="text-xs text-gray-400">
-          支持 .docx 格式 | 自动识别封面/摘要/章节/参考文献结构
+          支持 .docx 格式 | 自动识别文档结构 | 保留原始内容
         </p>
       </div>
 
-      {/* 选择模板 */}
-      <div className="mb-6">
-        <label className="block text-sm font-medium text-gray-700 mb-3">
-          📋 第二步：选择模板样式
-        </label>
-        <div className="grid grid-cols-2 gap-4">
-          <button
-            onClick={() => setSelectedTemplate('shanxi')}
-            className={`p-4 rounded-xl border-2 text-left transition-all ${
-              selectedTemplate === 'shanxi'
-                ? 'border-blue-500 bg-blue-50'
-                : 'border-gray-200 hover:border-gray-300'
-            }`}
-          >
-            <div className="font-medium text-gray-800">📋 山西大学格式</div>
-            <div className="text-xs text-gray-500 mt-2 space-y-1">
-              <p>• 严格按化学化工学院模板</p>
-              <p>• 只继承样式规则，不继承示例文本</p>
-              <p>• 封面/摘要/正文/参考文献/致谢</p>
-            </div>
-          </button>
-
-          <button
-            onClick={() => setSelectedTemplate('custom')}
-            className={`p-4 rounded-xl border-2 text-left transition-all ${
-              selectedTemplate === 'custom'
-                ? 'border-blue-500 bg-blue-50'
-                : 'border-gray-200 hover:border-gray-300'
-            }`}
-          >
-            <div className="font-medium text-gray-800">⚙️ 自定义格式</div>
-            <div className="text-xs text-gray-500 mt-2 space-y-1">
-              <p>• 通用本科论文格式</p>
-              <p>• 适用于其他学校</p>
-              <p>• 可自行调整参数</p>
-            </div>
-          </button>
-        </div>
-      </div>
-
-      {/* 山西大学格式说明 */}
-      {selectedTemplate === 'shanxi' && (
-        <div className="mb-6 p-4 bg-blue-50 rounded-xl">
-          <h4 className="text-sm font-medium text-blue-800 mb-2">📖 山西大学样式规则</h4>
-          <div className="text-xs text-blue-700 grid grid-cols-2 gap-3">
-            <div>
-              <p className="font-medium">📄 页面</p>
-              <p>• A4，内侧2.5cm，外侧2.0cm</p>
-              <p>• 上下各2.5cm</p>
-            </div>
-            <div>
-              <p className="font-medium">📝 正文</p>
-              <p>• 宋体五号 (10.5pt)</p>
-              <p>• 1.5倍行距，首行缩进</p>
-            </div>
-            <div>
-              <p className="font-medium">📌 标题</p>
-              <p>• 一级：黑体五号加粗</p>
-              <p>• 二级：楷体五号加粗</p>
-            </div>
-            <div>
-              <p className="font-medium">📑 摘要</p>
-              <p>• 中文：楷体五号</p>
-              <p>• 英文：Times New Roman</p>
-            </div>
-          </div>
+      {/* 状态显示 */}
+      {status && (
+        <div className={`mb-4 p-3 rounded-lg text-sm ${
+          status.includes('❌') ? 'bg-red-50 text-red-700' :
+          status.includes('✅') ? 'bg-green-50 text-green-700' :
+          'bg-blue-50 text-blue-700'
+        }`}>
+          {status}
         </div>
       )}
 
@@ -173,29 +156,52 @@ export default function ThesisFormatter({ inputText }: ThesisFormatterProps) {
               <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4"></circle>
               <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
             </svg>
-            解析并渲染中...
+            处理中...
           </>
         ) : (
-          <>📥 第三步：生成格式化论文</>
+          <>📥 开始格式化</>
         )}
       </button>
 
-      {/* 技术说明 */}
+      {/* 格式说明 */}
       <div className="mt-6 p-4 bg-gray-50 rounded-xl">
-        <h4 className="text-sm font-medium text-gray-700 mb-2">🔧 处理流程</h4>
-        <ol className="text-xs text-gray-600 space-y-1 list-decimal list-inside">
-          <li>用 JSZip 解压原论文 .docx</li>
-          <li>解析 document.xml 提取段落文本和格式</li>
-          <li>识别封面字段（题目/姓名/学院等）</li>
-          <li>识别摘要、章节、参考文献、致谢</li>
-          <li>生成语义结构 JSON</li>
-          <li>读取模板样式规则（不含示例文本）</li>
-          <li>按样式规则渲染新文档</li>
-          <li>打包为 .docx 下载</li>
-        </ol>
-        <p className="text-xs text-gray-400 mt-2">
-          ⚠️ 模板规则和示例文本完全分离，不会混入模板示例内容
+        <h4 className="text-sm font-medium text-gray-700 mb-2">📖 山西大学格式参数</h4>
+        <div className="text-xs text-gray-600 grid grid-cols-2 gap-2">
+          <div>
+            <p className="font-medium">📄 页面</p>
+            <p>• A4，内侧2.5cm，外侧2.0cm</p>
+            <p>• 上下各2.5cm</p>
+          </div>
+          <div>
+            <p className="font-medium">📝 正文</p>
+            <p>• 宋体五号 (10.5pt)</p>
+            <p>• 1.5倍行距，首行缩进</p>
+          </div>
+          <div>
+            <p className="font-medium">📌 标题</p>
+            <p>• 一级：黑体五号加粗</p>
+            <p>• 二级：楷体五号加粗</p>
+          </div>
+          <div>
+            <p className="font-medium">📑 摘要</p>
+            <p>• 中文：楷体五号</p>
+            <p>• 英文：Times New Roman</p>
+          </div>
+        </div>
+      </div>
+
+      {/* 注意事项 */}
+      <div className="mt-4 p-3 bg-yellow-50 rounded-xl border border-yellow-200">
+        <p className="text-xs text-yellow-700">
+          ⚠️ <strong>注意事项：</strong>
         </p>
+        <ul className="text-xs text-yellow-600 mt-1 space-y-1 list-disc list-inside">
+          <li>模板规则和示例文本完全分离，不会混入模板示例内容</li>
+          <li>自动识别封面字段，保留原始标题和姓名</li>
+          <li>按标题层级自动套用样式（一级黑体、二级楷体）</li>
+          <li>保留参考文献和致谢内容</li>
+          <li>建议下载后检查格式是否完全符合要求</li>
+        </ul>
       </div>
     </div>
   );
