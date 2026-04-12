@@ -1,6 +1,15 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { formatThesis, getAvailablePresets } from '@/lib/thesis-engine';
 
+// 安全编码：确保 header 值只包含 ASCII
+function safeHeaderValue(obj: any): string {
+  const json = JSON.stringify(obj);
+  // 将非 ASCII 字符转换为 Unicode 转义序列
+  return json.replace(/[\u0080-\uffff]/g, (c) => {
+    return '\\u' + ('0000' + c.charCodeAt(0).toString(16)).slice(-4);
+  });
+}
+
 export async function POST(request: NextRequest) {
   try {
     const formData = await request.formData();
@@ -30,17 +39,19 @@ export async function POST(request: NextRequest) {
 
     const result = await formatThesis(thesisBuffer, templateBuffer, preset, coverData, customStyle);
 
-    const safeName = thesisFile.name.replace('.docx', '') + '_formatted.docx';
-    const encodedName = encodeURIComponent(safeName);
+    // 安全文件名：移除非 ASCII 字符避免 header 编码问题
+    const rawName = thesisFile.name.replace(/\.docx$/i, '');
+    const safeFileName = rawName.replace(/[^\x20-\x7E]/g, '_') + '_formatted.docx';
+    const encodedName = encodeURIComponent(safeFileName);
 
     const headers: Record<string, string> = {
       'Content-Type': 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
       'Content-Disposition': `attachment; filename*=UTF-8''${encodedName}`,
-      'X-Format-Stats': JSON.stringify(result.stats),
+      'X-Format-Stats': safeHeaderValue(result.stats),
     };
 
     if (includeAudit && result.audit) {
-      headers['X-Audit-Report'] = JSON.stringify({
+      headers['X-Audit-Report'] = safeHeaderValue({
         summary: result.audit.summary,
         risks: result.audit.risks,
         recommendations: result.audit.recommendations,

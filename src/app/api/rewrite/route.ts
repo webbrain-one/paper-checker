@@ -1,6 +1,14 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { rewriteDocx } from '@/lib/docx-rewrite';
 
+// 安全编码：确保 header 值只包含 ASCII
+function safeHeaderValue(obj: any): string {
+  const json = JSON.stringify(obj);
+  return json.replace(/[\u0080-\uffff]/g, (c) => {
+    return '\\u' + ('0000' + c.charCodeAt(0).toString(16)).slice(-4);
+  });
+}
+
 export async function POST(request: NextRequest) {
   try {
     const contentType = request.headers.get('content-type') || '';
@@ -25,15 +33,17 @@ export async function POST(request: NextRequest) {
         preserveKeyTerms: true,
       });
 
-      const safeName = file.name.replace('.docx', '') + '_降AI率.docx';
-      const encodedName = encodeURIComponent(safeName);
+      // 安全文件名
+      const rawName = file.name.replace(/\.docx$/i, '');
+      const safeFileName = rawName.replace(/[^\x20-\x7E]/g, '_') + '_AI_reduced.docx';
+      const encodedName = encodeURIComponent(safeFileName);
 
       // 返回改写后的 DOCX 文件
       return new NextResponse(result.buffer, {
         headers: {
           'Content-Type': 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
           'Content-Disposition': `attachment; filename*=UTF-8''${encodedName}`,
-          'X-Rewrite-Stats': JSON.stringify(result.stats),
+          'X-Rewrite-Stats': safeHeaderValue(result.stats),
         },
       });
     } else {
