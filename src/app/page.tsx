@@ -3,7 +3,7 @@
 import { useState } from 'react';
 import PlagiarismModule from '@/components/PlagiarismModule';
 import AIGCModule from '@/components/AIGCModule';
-import FormatterModule from '@/components/FormatterModule';
+import ModularFormatter from '@/components/ModularFormatter';
 
 type TabType = 'plagiarism' | 'aigc' | 'format';
 
@@ -79,7 +79,7 @@ export default function Home() {
       <main className="max-w-7xl mx-auto px-4 sm:px-6 pb-12">
         {activeTab === 'plagiarism' && <PlagiarismModule />}
         {activeTab === 'aigc' && <AIGCModule />}
-        {activeTab === 'format' && <FormatterModule />}
+        {activeTab === 'format' && <ModularFormatter />}
       </main>
 
       {/* 底部 */}
