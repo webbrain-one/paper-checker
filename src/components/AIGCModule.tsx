@@ -37,7 +37,17 @@ export default function AIGCModule() {
       if (!res.ok) { const d = await res.json(); throw new Error(d.error); }
       setResult(await res.json());
     } catch (e: any) { setError(e.message); }
-    finally { setIsLoading(false); }
+    finally { setIsLoading(false); if (fileRef.current) fileRef.current.value = ''; }
+  };
+
+  const handleReset = () => {
+    setText('');
+    setFileName('');
+    setResult(null);
+    setError('');
+    setRewriteStats(null);
+    if (fileRef.current) fileRef.current.value = '';
+    if (rewriteFileRef.current) rewriteFileRef.current.value = '';
   };
 
   const handleRewriteDocx = async (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -116,6 +126,12 @@ export default function AIGCModule() {
       {/* 检测结果 */}
       {result && (
         <div className="space-y-6">
+          <div className="flex items-center justify-between mb-4">
+            <h2 className="text-lg font-semibold text-gray-800">🤖 AIGC 检测结果</h2>
+            <button onClick={handleReset} className="px-3 py-1.5 text-sm bg-gray-100 hover:bg-gray-200 rounded-lg transition-colors">
+              🔄 重新检测
+            </button>
+          </div>
           {/* 总分 */}
           <div className={`bg-gradient-to-br ${getScoreBg(result.overallScore)} border rounded-2xl p-8 text-center`}>
             <p className="text-sm text-gray-500 mb-2">AI 生成概率</p>

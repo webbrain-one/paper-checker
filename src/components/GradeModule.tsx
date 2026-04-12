@@ -77,6 +77,13 @@ export default function GradeModule() {
     finally { setIsGrading(false); if (fileRef.current) fileRef.current.value = ''; }
   };
 
+  const handleReset = () => {
+    setUserId('');
+    setResult(null);
+    setError('');
+    if (fileRef.current) fileRef.current.value = '';
+  };
+
   const getGradeColor = (grade: string) => {
     if (grade === 'S') return 'from-yellow-400 to-orange-500';
     if (grade.startsWith('A')) return 'from-green-400 to-emerald-500';
@@ -129,6 +136,12 @@ export default function GradeModule() {
       {/* 评分结果 */}
       {result && (
         <div className="space-y-6 animate-fade-in">
+          <div className="flex items-center justify-between mb-4">
+            <h2 className="text-lg font-semibold text-gray-800">🏆 评分结果</h2>
+            <button onClick={handleReset} className="px-3 py-1.5 text-sm bg-gray-100 hover:bg-gray-200 rounded-lg transition-colors">
+              🔄 重新评分
+            </button>
+          </div>
           {/* 总分卡 */}
           <div className={`bg-gradient-to-r ${getGradeColor(result.grade)} rounded-2xl p-8 text-center text-white shadow-lg`}>
             <div className="flex items-center justify-center gap-6">

@@ -14,7 +14,8 @@ export default function PlagiarismModule() {
     const file = e.target.files?.[0];
     if (!file) return;
     setFileName(file.name);
-
+    setError('');
+    setResult(null);
     const mammoth = await import('mammoth');
     const res = await mammoth.extractRawText({ arrayBuffer: await file.arrayBuffer() });
     setText(res.value);
@@ -32,7 +33,15 @@ export default function PlagiarismModule() {
       if (!res.ok) { const d = await res.json(); throw new Error(d.error); }
       setResult(await res.json());
     } catch (e: any) { setError(e.message); }
-    finally { setIsLoading(false); }
+    finally { setIsLoading(false); if (fileRef.current) fileRef.current.value = ''; }
+  };
+
+  const handleReset = () => {
+    setText('');
+    setFileName('');
+    setResult(null);
+    setError('');
+    if (fileRef.current) fileRef.current.value = '';
   };
 
   const getRateColor = (rate: number) => {
@@ -80,6 +89,12 @@ export default function PlagiarismModule() {
       {/* 结果 */}
       {result && (
         <div className="bg-white rounded-2xl shadow-sm border border-gray-100 p-6">
+          <div className="flex items-center justify-between mb-4">
+            <h2 className="text-lg font-semibold text-gray-800">📊 查重结果</h2>
+            <button onClick={handleReset} className="px-3 py-1.5 text-sm bg-gray-100 hover:bg-gray-200 rounded-lg transition-colors">
+              🔄 重新检测
+            </button>
+          </div>
           {/* 总体重复率 */}
           <div className={`text-center p-6 rounded-xl border mb-6 ${getRateBg(result.overallRate)}`}>
             <p className="text-sm text-gray-500 mb-1">总体重复率</p>
