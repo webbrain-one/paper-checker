@@ -379,28 +379,37 @@ function scoreHeadings(a: ThesisAnalysis): CategoryScore {
 function scoreBody(a: ThesisAnalysis): CategoryScore {
   const items: ScoreItem[] = [];
 
-  // 找正文段落（非标题、非封面、非摘要）
-  const bodyParas = a.paragraphs.filter(p =>
-    p.text.length > 20 &&
-    p.index > 35 &&
-    !/^(第|图|表|\d+\.)/.test(p.text) &&
-    !p.hasImage
-  );
+  // 找正文段落：长文本、非标题、非图注、非封面、非参考文献
+  const bodyParas = a.paragraphs.filter(p => {
+    if (p.text.length < 20) return false;
+    if (/^(第[一二三四五六七八九十]+章|\d+\.\d+\.\d+|\d+\.\d+|\d+\.)/.test(p.text)) return false;
+    if (/^(图|表)\d/.test(p.text)) return false;
+    if (/^(参考文献|致\s*谢|摘\s*要|Abstract)/.test(p.text)) return false;
+    if (p.hasImage) return false;
+    // 排除封面区域（字号通常>=14pt）
+    if (p.sizes.length > 0 && Math.max(...p.sizes) >= 16) return false;
+    // 排除纯数字、纯英文短文本
+    if (/^\d+$/.test(p.text)) return false;
+    // 排除英文摘要（通常用不同字体）
+    if (/^[A-Z][a-z].{20,}/.test(p.text) && p.eastAsiaFonts.length === 0) return false;
+    return true;
+  });
 
   if (bodyParas.length === 0) {
     items.push({ name: '正文检测', score: 0, maxScore: 15, status: 'fail', message: '未检测到正文段落' });
     return { name: '正文格式', icon: '📄', score: 0, maxScore: 15, items };
   }
 
-  // 正文字体 (3分) - 应该是宋体
+  // 正文字体 (3分) - 应该是宋体（或未显式设置即为默认宋体）
   const bodyFonts = new Set(bodyParas.flatMap(p => p.eastAsiaFonts));
   const hasSongti = bodyFonts.has('宋体') || bodyFonts.size === 0; // 默认就是宋体
+  const hasMixedFonts = bodyFonts.size > 2 && !bodyFonts.has('宋体');
   items.push({
     name: '正文字体',
-    score: hasSongti ? 3 : 1,
+    score: hasSongti ? 3 : hasMixedFonts ? 1 : 2,
     maxScore: 3,
     status: hasSongti ? 'pass' : 'warn',
-    message: hasSongti ? '宋体 ✓' : `检测到: ${[...bodyFonts].join(', ')}`,
+    message: hasSongti ? '宋体 ✓' : bodyFonts.size === 0 ? '默认宋体 ✓' : `检测到: ${[...bodyFonts].join(', ')}`,
   });
 
   // 正文字号 (3分) - 应该是10.5pt(五号)
@@ -627,14 +636,19 @@ function scoreConsistency(a: ThesisAnalysis): CategoryScore {
   });
 
   // 格式统一性
-  const bodyFonts = new Set(a.paragraphs.filter(p => p.text.length > 20 && p.index > 35).flatMap(p => p.eastAsiaFonts));
-  const fontConsistent = bodyFonts.size <= 2;
+  const bodyFonts2 = new Set(a.paragraphs.filter(p => {
+    if (p.text.length < 20) return false;
+    if (/^(第|\d+\.|图|表|参考文献|致|摘|Abstract)/.test(p.text)) return false;
+    if (p.sizes.length > 0 && Math.max(...p.sizes) >= 16) return false;
+    return true;
+  }).flatMap(p => p.eastAsiaFonts));
+  const fontConsistent = bodyFonts2.size <= 2;
   items.push({
     name: '字体统一性',
     score: fontConsistent ? 2 : 1,
     maxScore: 2,
     status: fontConsistent ? 'pass' : 'warn',
-    message: fontConsistent ? '正文字体统一 ✓' : `正文混用 ${bodyFonts.size} 种字体`,
+    message: fontConsistent ? '正文字体统一 ✓' : `正文混用 ${bodyFonts2.size} 种字体`,
   });
 
   const total = items.reduce((s, i) => s + i.score, 0);

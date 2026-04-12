@@ -412,32 +412,31 @@ function parseStructure(paragraphs: ParagraphDetail[], docXml: string): Structur
 
 function parseCover(paragraphs: ParagraphDetail[]): CoverInfo {
   const cover: CoverInfo = { found: false, fields: [] };
-  const coverRange = paragraphs.slice(0, 25);
+  const coverRange = paragraphs.slice(0, 30);
 
-  for (const p of coverRange) {
+  // 已知标签
+  const knownLabels = ['学院', '专业', '姓名', '学号', '指导教师', '导师', '学习年限', '完成日期', '申请学位', '题目'];
+  const labelSet = new Set(knownLabels);
+
+  for (let i = 0; i < coverRange.length; i++) {
+    const p = coverRange[i];
     if (!p.text) continue;
 
     // 学校名称
     if (!cover.schoolName && /大学$/.test(p.text) && p.text.length < 30) {
       cover.schoolName = p.text;
       cover.found = true;
+      continue;
     }
 
-    // 论文类型
-    if (/^(本科|硕士|博士)?(毕业|学位)?论文/.test(p.text) && p.text.length < 20) {
+    // 论文类型（如"2026届本科生毕业论文（设计）"）
+    if (/(本科|硕士|博士)?(毕业|学位)论文/.test(p.text) && p.text.length < 40) {
       cover.found = true;
+      continue;
     }
 
-    // 标题
-    if (!cover.title && p.text.length > 8 && p.text.length < 100 &&
-      !p.text.includes('：') && !p.text.includes(':') &&
-      !/^(学院|专业|姓名|学号|指导|导师|日期|完成|学习|申请|届|本科|硕士)/.test(p.text) &&
-      p.sizes.length > 0 && p.sizes[0] >= 14) {
-      cover.title = p.text;
-    }
-
-    // 字段
-    const fieldMatch = p.text.match(/^(学院|专业|姓名|学号|指导教师|导师|学习年限|完成日期|申请学位)\s*[：:]\s*(.+)$/);
+    // 格式1：同行格式 "学院：化学化工学院"
+    const fieldMatch = p.text.match(/^(学院|专业|姓名|学号|指导教师|导师|学习年限|完成日期|申请学位|题目)\s*[：:]\s*(.+)$/);
     if (fieldMatch) {
       cover.fields.push({
         key: fieldMatch[1],
@@ -448,6 +447,35 @@ function parseCover(paragraphs: ParagraphDetail[]): CoverInfo {
         align: p.align,
       });
       cover.found = true;
+      continue;
+    }
+
+    // 格式2：分离格式 - 标签单独一段，值在下一段
+    if (labelSet.has(p.text.trim()) && i + 1 < coverRange.length) {
+      const nextP = coverRange[i + 1];
+      if (nextP.text && nextP.text.length > 0 && !labelSet.has(nextP.text.trim())) {
+        cover.fields.push({
+          key: p.text.trim(),
+          value: nextP.text.trim(),
+          font: nextP.eastAsiaFonts[0],
+          size: nextP.sizes[0],
+          bold: nextP.bold,
+          align: nextP.align,
+        });
+        cover.found = true;
+        continue;
+      }
+    }
+
+    // 标题（较长、非标签、非学校名、非类型、字号较大）
+    if (!cover.title && p.text.length > 8 && p.text.length < 100 &&
+      !p.text.includes('：') && !p.text.includes(':') &&
+      !labelSet.has(p.text.trim()) &&
+      !/^(20\d{2}届|本科|硕士|博士|毕业|学位|论文|设计)/.test(p.text) &&
+      !/大学$/.test(p.text) &&
+      p.sizes.length > 0 && Math.max(...p.sizes) >= 14 &&
+      !/^\d+$/.test(p.text)) {
+      cover.title = p.text;
     }
   }
 
@@ -457,14 +485,16 @@ function parseCover(paragraphs: ParagraphDetail[]): CoverInfo {
 function parseAbstract(paragraphs: ParagraphDetail[], lang: 'cn' | 'en'): AbstractInfo {
   const info: AbstractInfo = { found: false };
   const keywords = lang === 'cn' ? '关键词' : 'Key.?words|Keywords';
-  const abstractTitle = lang === 'cn' ? /摘\s*要|摘要/ : /Abstract|ABSTRACT/;
+  const abstractTitle = lang === 'cn' ? /摘\s*要/ : /Abstract|ABSTRACT/;
   const kwRegex = new RegExp(`^${keywords}\\s*[：:]\\s*(.+)$`, 'i');
 
   let inAbstract = false;
+  let bodyCount = 0;
 
   for (const p of paragraphs) {
     if (!p.text) continue;
 
+    // 检测摘要标题
     if (abstractTitle.test(p.text) && p.text.length < 30) {
       info.found = true;
       info.title = p.text;
@@ -474,7 +504,20 @@ function parseAbstract(paragraphs: ParagraphDetail[], lang: 'cn' | 'en'): Abstra
       continue;
     }
 
+    // "摘要:" 作为段落开头（如"摘要: 含三氟乙氧基..."）
+    if (!info.found && /^(摘要|Abstract)\s*[：:].{10,}/i.test(p.text)) {
+      info.found = true;
+      info.title = lang === 'cn' ? '摘要' : 'Abstract';
+      inAbstract = true;
+      // 这段内容本身也是摘要正文
+      if (p.eastAsiaFonts.length > 0) info.bodyFont = p.eastAsiaFonts[0];
+      if (p.firstLineChars && p.firstLineChars > 0) info.bodyFirstLineIndent = true;
+      bodyCount++;
+      continue;
+    }
+
     if (inAbstract) {
+      // 关键词行
       const kwMatch = p.text.match(kwRegex);
       if (kwMatch) {
         info.keywords = kwMatch[1].trim();
@@ -483,11 +526,21 @@ function parseAbstract(paragraphs: ParagraphDetail[], lang: 'cn' | 'en'): Abstra
         continue;
       }
 
-      if (!info.bodyFont && p.eastAsiaFonts.length > 0) {
-        info.bodyFont = p.eastAsiaFonts[0];
+      // 遇到下一个大标题或参考文献就停止
+      if (/^(摘\s*要|Abstract|引\s*言|第[一二三四五六七八九十]+章|参考文献|致\s*谢|附\s*录)/i.test(p.text) && p.text.length < 30 && !abstractTitle.test(p.text)) {
+        inAbstract = false;
+        continue;
       }
-      if (p.firstLineChars && p.firstLineChars > 0) {
-        info.bodyFirstLineIndent = true;
+
+      // 摘要正文
+      if (p.text.length > 3) {
+        if (!info.bodyFont && p.eastAsiaFonts.length > 0) {
+          info.bodyFont = p.eastAsiaFonts[0];
+        }
+        if (p.firstLineChars && p.firstLineChars > 0) {
+          info.bodyFirstLineIndent = true;
+        }
+        bodyCount++;
       }
     }
   }
@@ -546,10 +599,13 @@ function parseReferences(paragraphs: ParagraphDetail[]): ReferenceInfo {
       info.titleStyle = p.styleId;
       continue;
     }
-    if (inRefs && (/^致\s*谢/.test(p.text) || /^附\s*录/.test(p.text))) break;
+    if (inRefs && (/^致谢$/.test(p.text) || /^致 谢$/.test(p.text) || /^附录/.test(p.text))) break;
     if (inRefs && p.text.length > 5) {
-      refParas.push(p);
-      info.itemCount++;
+      // 检查是否是参考文献条目（有编号开头）
+      if (/^\[?\d+\]?[.)\s]/.test(p.text) || /^\[\d+\]/.test(p.text)) {
+        refParas.push(p);
+        info.itemCount++;
+      }
     }
   }
 

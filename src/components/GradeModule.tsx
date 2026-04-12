@@ -36,7 +36,6 @@ interface LeaderboardEntry {
   userId: string;
   score: number;
   grade: string;
-  filename: string;
   timestamp: string;
 }
 
@@ -260,7 +259,7 @@ export default function GradeModule() {
                     </span>
                     <div className="flex-1 min-w-0">
                       <p className="font-medium text-sm text-gray-800 truncate">{entry.userId}</p>
-                      <p className="text-xs text-gray-400 truncate">{entry.filename}</p>
+                      <p className="text-xs text-gray-400">{new Date(entry.timestamp).toLocaleDateString('zh-CN')}</p>
                     </div>
                     <div className="text-right shrink-0">
                       <p className={`font-bold ${getGradeColor(entry.grade).includes('yellow') ? 'text-yellow-600' : 'text-gray-700'}`}>

@@ -23,7 +23,14 @@ async function loadLeaderboard(): Promise<any[]> {
 
 async function saveLeaderboard(entries: any[]) {
   try {
-    await writeFile(LEADERBOARD_PATH, JSON.stringify(entries, null, 2));
+    // 不保存文件名，只保留用户ID、分数、等级、时间
+    const cleanEntries = entries.map(e => ({
+      userId: e.userId,
+      score: e.score,
+      grade: e.grade,
+      timestamp: e.timestamp,
+    }));
+    await writeFile(LEADERBOARD_PATH, JSON.stringify(cleanEntries, null, 2));
   } catch (e) {
     console.error('Save leaderboard failed:', e);
   }
@@ -62,12 +69,11 @@ export async function POST(request: NextRequest) {
     // 如果已存在同ID，更新分数（取最高分）
     const existingIdx = leaderboard.findIndex(e => e.userId === userId);
     if (existingIdx >= 0) {
-      if (result.totalScore > leaderboard[existingIdx].totalScore) {
+      if (result.totalScore > leaderboard[existingIdx].score) {
         leaderboard[existingIdx] = {
           userId,
           score: result.totalScore,
           grade: result.grade,
-          filename: file.name,
           timestamp: result.timestamp,
         };
       }
@@ -76,7 +82,6 @@ export async function POST(request: NextRequest) {
         userId,
         score: result.totalScore,
         grade: result.grade,
-        filename: file.name,
         timestamp: result.timestamp,
       });
     }
