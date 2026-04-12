@@ -5,10 +5,11 @@ import TextInput from '@/components/TextInput';
 import ResultCard from '@/components/ResultCard';
 import RewritePanel from '@/components/RewritePanel';
 import DatabaseResultCard from '@/components/DatabaseResultCard';
+import ThesisFormatter from '@/components/ThesisFormatter';
 import { AnalyzeResult } from '@/lib/analyzer';
 import { DatabaseCheckResult } from '@/lib/database-checker';
 
-type TabType = 'check' | 'rewrite' | 'database';
+type TabType = 'check' | 'rewrite' | 'database' | 'format';
 
 export default function Home() {
   const [activeTab, setActiveTab] = useState<TabType>('check');
@@ -163,6 +164,16 @@ export default function Home() {
           >
             ✨ 智能降重
           </button>
+          <button
+            onClick={() => setActiveTab('format')}
+            className={`px-4 py-2 rounded-lg font-medium transition-all ${
+              activeTab === 'format'
+                ? 'bg-white shadow text-blue-600'
+                : 'text-gray-600 hover:text-gray-800'
+            }`}
+          >
+            📑 论文格式化
+          </button>
         </div>
       </div>
 
@@ -264,6 +275,31 @@ export default function Home() {
                   <p className="text-gray-500 max-w-md mx-auto">
                     选择改写策略和强度，系统将自动对论文进行智能改写，有效降低重复率和AI检测率。
                   </p>
+                </div>
+              </div>
+            )}
+
+            {activeTab === 'format' && (
+              <ThesisFormatter inputText={inputText} />
+            )}
+
+            {activeTab === 'format' && !inputText && (
+              <div className="card">
+                <div className="text-center py-12">
+                  <div className="text-5xl mb-4">📑</div>
+                  <h3 className="text-lg font-semibold text-gray-800 mb-2">
+                    论文格式化工具
+                  </h3>
+                  <p className="text-gray-500 max-w-md mx-auto">
+                    上传您的毕业论文，选择学校格式模板，一键生成格式完美的 Word 文档。
+                    支持自动识别标题、摘要、正文、参考文献等结构。
+                  </p>
+                  <div className="mt-4 flex flex-wrap justify-center gap-2">
+                    <span className="badge bg-purple-100 text-purple-700">通用格式</span>
+                    <span className="badge bg-blue-100 text-blue-700">清华大学</span>
+                    <span className="badge bg-green-100 text-green-700">北京大学</span>
+                    <span className="badge bg-orange-100 text-orange-700">浙江大学</span>
+                  </div>
                 </div>
               </div>
             )}
