@@ -11,6 +11,7 @@ interface TextInputProps {
 export default function TextInput({ onAnalyze, onRewrite, isLoading }: TextInputProps) {
   const [text, setText] = useState('');
   const [charCount, setCharCount] = useState(0);
+  const [fileName, setFileName] = useState('');
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   const handleTextChange = (e: React.ChangeEvent<HTMLTextAreaElement>) => {
@@ -29,16 +30,45 @@ export default function TextInput({ onAnalyze, onRewrite, isLoading }: TextInput
       return;
     }
 
+    setFileName(file.name);
+
     try {
-      const content = await readFileContent(file);
+      let content = '';
+      const ext = file.name.split('.').pop()?.toLowerCase();
+
+      if (ext === 'docx') {
+        // 使用 mammoth 解析 .docx 文件
+        content = await readDocxFile(file);
+      } else if (ext === 'doc') {
+        // .doc 格式不支持，提示用户转换
+        alert('暂不支持 .doc 格式，请将文件另存为 .docx 格式后重新上传');
+        setFileName('');
+        return;
+      } else if (ext === 'pdf') {
+        // PDF 暂不支持，提示用户复制粘贴
+        alert('暂不支持 PDF 格式，请复制 PDF 中的文字后粘贴到输入框');
+        setFileName('');
+        return;
+      } else {
+        // 纯文本文件
+        content = await readTextFile(file);
+      }
+
+      if (content.trim().length === 0) {
+        alert('文件内容为空，请检查文件');
+        return;
+      }
+
       setText(content);
       setCharCount(content.replace(/\s/g, '').length);
     } catch (error) {
-      alert('文件读取失败，请重试');
+      console.error('文件读取失败:', error);
+      alert('文件读取失败，请确保文件格式正确');
     }
   };
 
-  const readFileContent = (file: File): Promise<string> => {
+  // 读取纯文本文件
+  const readTextFile = (file: File): Promise<string> => {
     return new Promise((resolve, reject) => {
       const reader = new FileReader();
       reader.onload = (e) => resolve(e.target?.result as string);
@@ -47,9 +77,31 @@ export default function TextInput({ onAnalyze, onRewrite, isLoading }: TextInput
     });
   };
 
+  // 读取 .docx 文件
+  const readDocxFile = async (file: File): Promise<string> => {
+    // 动态导入 mammoth
+    const mammoth = await import('mammoth');
+    
+    return new Promise((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onload = async (e) => {
+        try {
+          const arrayBuffer = e.target?.result as ArrayBuffer;
+          const result = await mammoth.extractRawText({ arrayBuffer });
+          resolve(result.value);
+        } catch (err) {
+          reject(err);
+        }
+      };
+      reader.onerror = reject;
+      reader.readAsArrayBuffer(file);
+    });
+  };
+
   const handleClear = () => {
     setText('');
     setCharCount(0);
+    setFileName('');
     if (fileInputRef.current) {
       fileInputRef.current.value = '';
     }
@@ -81,6 +133,11 @@ export default function TextInput({ onAnalyze, onRewrite, isLoading }: TextInput
           <span className="text-sm text-gray-500">
             {charCount.toLocaleString()} 字
           </span>
+          {fileName && (
+            <span className="text-xs text-blue-500 bg-blue-50 px-2 py-1 rounded">
+              📄 {fileName}
+            </span>
+          )}
           <button
             onClick={handleClear}
             className="text-sm text-gray-400 hover:text-red-500 transition-colors"
@@ -105,7 +162,7 @@ export default function TextInput({ onAnalyze, onRewrite, isLoading }: TextInput
           <input
             ref={fileInputRef}
             type="file"
-            accept=".txt,.doc,.docx,.pdf"
+            accept=".txt,.docx,.doc,.pdf"
             onChange={handleFileUpload}
             className="hidden"
             disabled={isLoading}
@@ -115,6 +172,7 @@ export default function TextInput({ onAnalyze, onRewrite, isLoading }: TextInput
           onClick={() => {
             setText(sampleText);
             setCharCount(sampleText.replace(/\s/g, '').length);
+            setFileName('');
           }}
           className="btn-secondary text-sm py-1.5 px-3"
           disabled={isLoading}
@@ -123,11 +181,16 @@ export default function TextInput({ onAnalyze, onRewrite, isLoading }: TextInput
         </button>
       </div>
 
+      {/* 文件格式提示 */}
+      <div className="text-xs text-gray-400 mb-3">
+        支持格式：.txt（纯文本）、.docx（Word文档）| 暂不支持 .doc、.pdf
+      </div>
+
       {/* 文本输入区 */}
       <textarea
         value={text}
         onChange={handleTextChange}
-        placeholder="请粘贴或输入您的论文内容...&#10;&#10;支持中文和英文论文，建议输入完整的段落以获得更准确的检测结果。"
+        placeholder="请粘贴或输入您的论文内容...&#10;&#10;支持中文和英文论文，建议输入完整的段落以获得更准确的检测结果。&#10;&#10;也可以直接上传 .docx 格式的 Word 文档。"
         className="w-full h-64 p-4 border border-gray-200 rounded-xl focus:ring-2 focus:ring-blue-500 focus:border-transparent transition-all text-gray-700 leading-relaxed"
         disabled={isLoading}
       />
