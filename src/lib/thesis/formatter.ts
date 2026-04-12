@@ -21,6 +21,20 @@ import type {
   FontConfig, SpacingConfig, ChapterStructure, ImageStructure, TableStructure,
 } from './types';
 
+// ========== 深合并 ==========
+
+function deepMerge(target: any, source: any): any {
+  const result = { ...target };
+  for (const key of Object.keys(source)) {
+    if (source[key] && typeof source[key] === 'object' && !Array.isArray(source[key])) {
+      result[key] = deepMerge(result[key] || {}, source[key]);
+    } else if (source[key] !== undefined) {
+      result[key] = source[key];
+    }
+  }
+  return result;
+}
+
 // ========== 辅助函数 ==========
 
 function makeRun(text: string, font: FontConfig): TextRun {
@@ -610,7 +624,7 @@ export async function formatThesisModular(
   thesisBuffer: ArrayBuffer,
   templateBuffer: ArrayBuffer | null,
   preset: string,
-  configOverrides?: Partial<TemplateConfig>,
+  configOverrides?: Record<string, any>,
   coverData?: Record<string, string>,
 ): Promise<FormatResult> {
   const warnings: string[] = [];
@@ -619,8 +633,10 @@ export async function formatThesisModular(
   // 动态导入配置
   const { getPresetConfig } = await import('./defaults');
   let config = getPresetConfig(preset);
+
+  // 深合并配置覆盖（避免丢失嵌套属性）
   if (configOverrides) {
-    config = { ...config, ...configOverrides as TemplateConfig };
+    config = deepMerge(config, configOverrides) as TemplateConfig;
   }
 
   // 解析论文内容
