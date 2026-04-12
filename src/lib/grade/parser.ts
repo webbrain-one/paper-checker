@@ -493,12 +493,13 @@ function parseAbstract(paragraphs: ParagraphDetail[], lang: 'cn' | 'en'): Abstra
 
   for (const p of paragraphs) {
     if (!p.text) continue;
-    const text = p.text.trim();
+    const text = (p.text || '').trim();
+    if (!text) continue;
 
     // 关键词行（优先检测，不管 inAbstract 状态）
     if (!info.keywords) {
       const kwMatch = text.match(kwRegex);
-      if (kwMatch) {
+      if (kwMatch && kwMatch[1]) {
         info.keywords = kwMatch[1].trim();
         info.keywordFont = p.eastAsiaFonts[0];
         if (!info.found) info.found = true;
