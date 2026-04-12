@@ -4,14 +4,17 @@ import { useState } from 'react';
 import TextInput from '@/components/TextInput';
 import ResultCard from '@/components/ResultCard';
 import RewritePanel from '@/components/RewritePanel';
+import DatabaseResultCard from '@/components/DatabaseResultCard';
 import { AnalyzeResult } from '@/lib/analyzer';
+import { DatabaseCheckResult } from '@/lib/database-checker';
 
-type TabType = 'check' | 'rewrite';
+type TabType = 'check' | 'rewrite' | 'database';
 
 export default function Home() {
   const [activeTab, setActiveTab] = useState<TabType>('check');
   const [inputText, setInputText] = useState('');
   const [analyzeResult, setAnalyzeResult] = useState<AnalyzeResult | null>(null);
+  const [databaseResult, setDatabaseResult] = useState<DatabaseCheckResult | null>(null);
   const [rewriteResult, setRewriteResult] = useState<any>(null);
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -42,6 +45,33 @@ export default function Home() {
     }
   };
 
+  const handleDatabaseCheck = async (text: string) => {
+    setInputText(text);
+    setIsLoading(true);
+    setError(null);
+
+    try {
+      const response = await fetch('/api/database-check', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ text }),
+      });
+
+      if (!response.ok) {
+        const data = await response.json();
+        throw new Error(data.error || '数据库查重失败');
+      }
+
+      const result = await response.json();
+      setDatabaseResult(result);
+      setActiveTab('database');
+    } catch (err: any) {
+      setError(err.message);
+    } finally {
+      setIsLoading(false);
+    }
+  };
+
   const handleRewrite = async (text: string, options?: any) => {
     setInputText(text);
     setIsLoading(true);
@@ -61,8 +91,6 @@ export default function Home() {
 
       const result = await response.json();
       setRewriteResult(result);
-      
-      // 自动切换到降重面板
       setActiveTab('rewrite');
     } catch (err: any) {
       setError(err.message);
@@ -83,12 +111,12 @@ export default function Home() {
               </div>
               <div>
                 <h1 className="text-xl font-bold text-gray-800">论文查重降重工具</h1>
-                <p className="text-sm text-gray-500">智能检测 · AI识别 · 一键降重</p>
+                <p className="text-sm text-gray-500">智能检测 · AI识别 · 数据库查重 · 一键降重</p>
               </div>
             </div>
             <div className="flex items-center gap-2">
               <a
-                href="https://github.com"
+                href="https://github.com/yuyuu521/paper-checker"
                 target="_blank"
                 rel="noopener noreferrer"
                 className="text-gray-400 hover:text-gray-600 transition-colors"
@@ -113,7 +141,17 @@ export default function Home() {
                 : 'text-gray-600 hover:text-gray-800'
             }`}
           >
-            🔍 查重检测
+            🔍 全面检测
+          </button>
+          <button
+            onClick={() => setActiveTab('database')}
+            className={`px-4 py-2 rounded-lg font-medium transition-all ${
+              activeTab === 'database'
+                ? 'bg-white shadow text-blue-600'
+                : 'text-gray-600 hover:text-gray-800'
+            }`}
+          >
+            🗄️ 数据库查重
           </button>
           <button
             onClick={() => setActiveTab('rewrite')}
@@ -141,15 +179,37 @@ export default function Home() {
           <div className="space-y-6">
             <TextInput
               onAnalyze={handleAnalyze}
-              onRewrite={(text) => handleRewrite(text)}
+              onRewrite={handleRewrite}
               isLoading={isLoading}
             />
+            
+            {/* 数据库查重按钮 */}
+            <div className="card">
+              <h3 className="text-md font-semibold text-gray-800 mb-3">🗄️ 学术数据库查重</h3>
+              <p className="text-sm text-gray-500 mb-4">
+                接入 Semantic Scholar、arXiv、OpenAlex 等开放学术数据库，可检测论文与已发表文献的相似度。
+              </p>
+              <button
+                onClick={() => handleDatabaseCheck(inputText)}
+                disabled={isLoading || inputText.length < 100}
+                className="w-full bg-gradient-to-r from-purple-500 to-indigo-500 hover:from-purple-600 hover:to-indigo-600 text-white font-medium py-2.5 px-6 rounded-lg transition-all duration-200 shadow-md hover:shadow-lg disabled:opacity-50 disabled:cursor-not-allowed"
+              >
+                {isLoading ? '搜索中...' : '🔍 开始数据库查重'}
+              </button>
+              {inputText.length > 0 && inputText.length < 100 && (
+                <p className="text-xs text-amber-600 mt-2">至少需要100个字符</p>
+              )}
+            </div>
           </div>
 
           {/* 右侧：结果 */}
           <div className="space-y-6">
             {activeTab === 'check' && analyzeResult && (
               <ResultCard result={analyzeResult} />
+            )}
+
+            {activeTab === 'database' && databaseResult && (
+              <DatabaseResultCard result={databaseResult} />
             )}
 
             {activeTab === 'rewrite' && (
@@ -169,8 +229,27 @@ export default function Home() {
                     输入论文开始检测
                   </h3>
                   <p className="text-gray-500 max-w-md mx-auto">
-                    支持直接粘贴文本或上传文件，系统将自动分析论文的重复率和AI生成概率，并提供智能降重建议。
+                    支持直接粘贴文本或上传 Word 文件，系统将分析论文的重复率、AI 生成率，并可接入学术数据库查重。
                   </p>
+                </div>
+              </div>
+            )}
+
+            {activeTab === 'database' && !databaseResult && !isLoading && (
+              <div className="card">
+                <div className="text-center py-12">
+                  <div className="text-5xl mb-4">🗄️</div>
+                  <h3 className="text-lg font-semibold text-gray-800 mb-2">
+                    学术数据库查重
+                  </h3>
+                  <p className="text-gray-500 max-w-md mx-auto">
+                    接入 Semantic Scholar (2亿+论文)、arXiv (理工科预印本)、OpenAlex (2.5亿+文献) 等开放数据库。
+                  </p>
+                  <div className="mt-4 flex flex-wrap justify-center gap-2">
+                    <span className="badge bg-blue-100 text-blue-700">Semantic Scholar</span>
+                    <span className="badge bg-green-100 text-green-700">arXiv</span>
+                    <span className="badge bg-purple-100 text-purple-700">OpenAlex</span>
+                  </div>
                 </div>
               </div>
             )}
@@ -195,7 +274,7 @@ export default function Home() {
         <div className="mt-12 text-center text-gray-400 text-sm">
           <p>⚠️ 本工具检测结果仅供参考，不构成学术建议</p>
           <p className="mt-1">
-            基于文本特征分析引擎 · 支持中英文论文 · 本地处理保护隐私
+            基于文本特征分析引擎 · 接入开放学术数据库 · 本地处理保护隐私
           </p>
         </div>
       </main>
