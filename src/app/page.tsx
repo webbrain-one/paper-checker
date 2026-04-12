@@ -4,11 +4,19 @@ import { useState } from 'react';
 import PlagiarismModule from '@/components/PlagiarismModule';
 import AIGCModule from '@/components/AIGCModule';
 import ModularFormatter from '@/components/ModularFormatter';
+import GradeModule from '@/components/GradeModule';
 
-type TabType = 'plagiarism' | 'aigc' | 'format';
+type TabType = 'plagiarism' | 'aigc' | 'format' | 'grade';
 
 export default function Home() {
-  const [activeTab, setActiveTab] = useState<TabType>('aigc');
+  const [activeTab, setActiveTab] = useState<TabType>('grade');
+
+  const tabs = [
+    { key: 'grade' as TabType, label: '格式评分', icon: '🏆', color: 'amber' },
+    { key: 'aigc' as TabType, label: 'AIGC检测', icon: '🤖', color: 'purple' },
+    { key: 'format' as TabType, label: '论文格式化', icon: '📑', color: 'emerald' },
+    { key: 'plagiarism' as TabType, label: '论文查重', icon: '📊', color: 'blue' },
+  ];
 
   return (
     <div className="min-h-screen bg-gradient-to-br from-slate-50 via-blue-50 to-indigo-50">
@@ -22,7 +30,7 @@ export default function Home() {
               </div>
               <div>
                 <h1 className="text-lg sm:text-xl font-bold text-gray-800">论文工具箱</h1>
-                <p className="text-xs sm:text-sm text-gray-500 hidden sm:block">查重检测 · AIGC分析 · 智能降重 · 格式规范</p>
+                <p className="text-xs sm:text-sm text-gray-500 hidden sm:block">格式评分 · AIGC检测 · 智能降重 · 论文查重</p>
               </div>
             </div>
             <a
@@ -42,50 +50,34 @@ export default function Home() {
       {/* 导航标签 */}
       <div className="max-w-7xl mx-auto px-4 sm:px-6 py-4">
         <div className="flex flex-wrap gap-2 sm:gap-1 bg-white/60 backdrop-blur-sm p-1.5 rounded-2xl shadow-sm w-fit border border-gray-100">
-          <button
-            onClick={() => setActiveTab('plagiarism')}
-            className={`px-4 sm:px-6 py-2.5 rounded-xl font-medium text-sm transition-all duration-200 ${
-              activeTab === 'plagiarism'
-                ? 'bg-white shadow-md text-blue-600 ring-1 ring-blue-100'
-                : 'text-gray-500 hover:text-gray-700 hover:bg-white/50'
-            }`}
-          >
-            📊 论文查重
-          </button>
-          <button
-            onClick={() => setActiveTab('aigc')}
-            className={`px-4 sm:px-6 py-2.5 rounded-xl font-medium text-sm transition-all duration-200 ${
-              activeTab === 'aigc'
-                ? 'bg-white shadow-md text-purple-600 ring-1 ring-purple-100'
-                : 'text-gray-500 hover:text-gray-700 hover:bg-white/50'
-            }`}
-          >
-            🤖 AIGC检测
-          </button>
-          <button
-            onClick={() => setActiveTab('format')}
-            className={`px-4 sm:px-6 py-2.5 rounded-xl font-medium text-sm transition-all duration-200 ${
-              activeTab === 'format'
-                ? 'bg-white shadow-md text-emerald-600 ring-1 ring-emerald-100'
-                : 'text-gray-500 hover:text-gray-700 hover:bg-white/50'
-            }`}
-          >
-            📑 论文格式化
-          </button>
+          {tabs.map(tab => (
+            <button
+              key={tab.key}
+              onClick={() => setActiveTab(tab.key)}
+              className={`px-4 sm:px-6 py-2.5 rounded-xl font-medium text-sm transition-all duration-200 ${
+                activeTab === tab.key
+                  ? `bg-white shadow-md text-${tab.color}-600 ring-1 ring-${tab.color}-100`
+                  : 'text-gray-500 hover:text-gray-700 hover:bg-white/50'
+              }`}
+            >
+              {tab.icon} {tab.label}
+            </button>
+          ))}
         </div>
       </div>
 
       {/* 主内容 */}
       <main className="max-w-7xl mx-auto px-4 sm:px-6 pb-12">
-        {activeTab === 'plagiarism' && <PlagiarismModule />}
+        {activeTab === 'grade' && <GradeModule />}
         {activeTab === 'aigc' && <AIGCModule />}
         {activeTab === 'format' && <ModularFormatter />}
+        {activeTab === 'plagiarism' && <PlagiarismModule />}
       </main>
 
       {/* 底部 */}
       <footer className="text-center text-gray-400 text-xs py-8 px-4">
         <p>⚠️ 检测结果仅供参考，不构成学术建议</p>
-        <p className="mt-1">本地处理保护隐私 · 开放学术数据库 · DOCX格式保留</p>
+        <p className="mt-1">10维度深度分析 · 格式评分排名 · 专业解剖报告</p>
       </footer>
     </div>
   );

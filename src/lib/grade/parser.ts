@@ -1,0 +1,595 @@
+/**
+ * DOCX 论文深度解析器
+ * 提取论文的完整骨架结构和格式信息
+ */
+import * as JSZip from 'jszip';
+
+// ========== 类型定义 ==========
+
+export interface ThesisAnalysis {
+  filename: string;
+  fileSize: number;
+  pageSetup: PageSetup;
+  sections: SectionInfo[];
+  styles: StyleInfo[];
+  structure: StructureInfo;
+  images: MediaInfo[];
+  tables: TableInfo[];
+  crossRefs: CrossRefInfo;
+  paragraphs: ParagraphDetail[];
+}
+
+export interface PageSetup {
+  widthCm: number;
+  heightCm: number;
+  marginTopCm: number;
+  marginRightCm: number;
+  marginBottomCm: number;
+  marginLeftCm: number;
+  sectionCount: number;
+  titlePg: boolean;
+}
+
+export interface SectionInfo {
+  index: number;
+  titlePg: boolean;
+  pgNumStart?: number;
+  hasHeader: boolean;
+  hasFooter: boolean;
+}
+
+export interface StyleInfo {
+  styleId: string;
+  name: string;
+  type: string;
+  asciiFont?: string;
+  eastAsiaFont?: string;
+  sizePt?: number;
+  bold: boolean;
+  lineSpacing?: number;
+  firstLineChars?: number;
+  align?: string;
+}
+
+export interface StructureInfo {
+  cover: CoverInfo;
+  abstractCN: AbstractInfo;
+  abstractEN: AbstractInfo;
+  toc: TocInfo;
+  chapters: ChapterInfo[];
+  references: ReferenceInfo;
+  acknowledgments: AcknowledgmentInfo;
+}
+
+export interface CoverInfo {
+  found: boolean;
+  title?: string;
+  schoolName?: string;
+  fields: { key: string; value: string; font?: string; size?: number; bold?: boolean; align?: string }[];
+}
+
+export interface AbstractInfo {
+  found: boolean;
+  title?: string;
+  titleFont?: string;
+  titleSize?: number;
+  bodyFont?: string;
+  bodyFirstLineIndent?: boolean;
+  keywords?: string;
+  keywordFont?: string;
+}
+
+export interface TocInfo {
+  found: boolean;
+  hasTocField: boolean;
+}
+
+export interface ChapterInfo {
+  level: number;
+  text: string;
+  font?: string;
+  size?: number;
+  bold: boolean;
+  paragraphIndex: number;
+}
+
+export interface ReferenceInfo {
+  found: boolean;
+  titleStyle?: string;
+  itemCount: number;
+  numberingFormat: string; // '[N]' | 'N.' | 'N)' etc.
+  hasHangingIndent: boolean;
+  fonts: string[];
+  consistent: boolean;
+}
+
+export interface AcknowledgmentInfo {
+  found: boolean;
+  titleStyle?: string;
+  paragraphCount: number;
+  bodyFont?: string;
+}
+
+export interface MediaInfo {
+  path: string;
+  extension: string;
+  sizeBytes: number;
+}
+
+export interface TableInfo {
+  index: number;
+  caption?: string;
+  rowCount: number;
+  colCount: number;
+}
+
+export interface CrossRefInfo {
+  refCount: number;
+  seqCount: number;
+  tocCount: number;
+  hyperLinkCount: number;
+  totalFields: number;
+}
+
+export interface ParagraphDetail {
+  index: number;
+  text: string;
+  styleId?: string;
+  styleName?: string;
+  eastAsiaFonts: string[];
+  sizes: number[];
+  bold: boolean;
+  italic: boolean;
+  lineSpacing?: number;
+  firstLineChars?: number;
+  leftIndent?: number;
+  align?: string;
+  hasImage: boolean;
+  hasField: boolean;
+}
+
+// ========== XML 辅助 ==========
+
+function findAttr(xml: string, regex: RegExp): string | undefined {
+  const m = xml.match(regex);
+  return m ? m[1] : undefined;
+}
+
+function findAttrs(xml: string, regex: RegExp): string[] {
+  const results: string[] = [];
+  let m;
+  while ((m = regex.exec(xml)) !== null) {
+    results.push(m[1]);
+  }
+  return results;
+}
+
+// ========== 主解析函数 ==========
+
+export async function parseThesis(buffer: ArrayBuffer, filename: string): Promise<ThesisAnalysis> {
+  const zip = await JSZip.loadAsync(buffer);
+  const docXml = await zip.file('word/document.xml')?.async('string') || '';
+  const stylesXml = await zip.file('word/styles.xml')?.async('string') || '';
+  const numberingXml = await zip.file('word/numbering.xml')?.async('string') || '';
+
+  // 1. 页面设置
+  const pageSetup = parsePageSetup(docXml);
+
+  // 2. 分节信息
+  const sections = parseSections(docXml);
+
+  // 3. 样式定义
+  const styles = parseStyles(stylesXml);
+
+  // 4. 段落详情
+  const paragraphs = parseParagraphs(docXml);
+
+  // 5. 媒体文件
+  const images = parseImages(zip);
+
+  // 6. 表格
+  const tables = parseTables(docXml);
+
+  // 7. 交叉引用
+  const crossRefs = parseCrossRefs(docXml);
+
+  // 8. 文档结构
+  const structure = parseStructure(paragraphs, docXml);
+
+  return {
+    filename,
+    fileSize: buffer.byteLength,
+    pageSetup,
+    sections,
+    styles,
+    structure,
+    images,
+    tables,
+    crossRefs,
+    paragraphs,
+  };
+}
+
+// ========== 页面设置 ==========
+
+function parsePageSetup(docXml: string): PageSetup {
+  const sectPrs = docXml.match(/<w:sectPr[^>]*>([\s\S]*?)<\/w:sectPr>/g) || [];
+  const lastSect = sectPrs[sectPrs.length - 1] || '';
+  const allSects = sectPrs.join('');
+
+  const pgSz = lastSect.match(/<w:pgSz[^>]*/)?.[0] || '';
+  const pgMar = lastSect.match(/<w:pgMar[^>]*/)?.[0] || '';
+
+  return {
+    widthCm: round2(parseInt(findAttr(pgSz, /w:w="(\d+)"/) || '0') / 567),
+    heightCm: round2(parseInt(findAttr(pgSz, /w:h="(\d+)"/) || '0') / 567),
+    marginTopCm: round2(parseInt(findAttr(pgMar, /w:top="(\d+)"/) || '0') / 567),
+    marginRightCm: round2(parseInt(findAttr(pgMar, /w:right="(\d+)"/) || '0') / 567),
+    marginBottomCm: round2(parseInt(findAttr(pgMar, /w:bottom="(\d+)"/) || '0') / 567),
+    marginLeftCm: round2(parseInt(findAttr(pgMar, /w:left="(\d+)"/) || '0') / 567),
+    sectionCount: sectPrs.length,
+    titlePg: /<w:titlePg/.test(allSects),
+  };
+}
+
+function round2(n: number): number { return Math.round(n * 100) / 100; }
+
+// ========== 分节 ==========
+
+function parseSections(docXml: string): SectionInfo[] {
+  const sectPrs = docXml.match(/<w:sectPr[^>]*>([\s\S]*?)<\/w:sectPr>/g) || [];
+  return sectPrs.map((sect, i) => {
+    const pgNum = sect.match(/<w:pgNumType[^/]*/)?.[0] || '';
+    return {
+      index: i,
+      titlePg: /<w:titlePg/.test(sect),
+      pgNumStart: parseInt(findAttr(pgNum, /w:start="(\d+)"/) || '0') || undefined,
+      hasHeader: /<w:headerReference/.test(sect),
+      hasFooter: /<w:footerReference/.test(sect),
+    };
+  });
+}
+
+// ========== 样式 ==========
+
+function parseStyles(stylesXml: string): StyleInfo[] {
+  const styles: StyleInfo[] = [];
+  const styleRegex = /<w:style\s+w:type="([^"]*)"[^>]*?>([\s\S]*?)<\/w:style>/g;
+  let m;
+
+  while ((m = styleRegex.exec(stylesXml)) !== null) {
+    const type = m[1];
+    const content = m[2];
+
+    const styleId = findAttr(content, /w:styleId="([^"]*)"/) || '';
+    const name = findAttr(content, /<w:name\s+w:val="([^"]*)"/) || '';
+    const asciiFont = findAttr(content, /w:ascii="([^"]*)"/);
+    const eaFont = findAttr(content, /w:eastAsia="([^"]*)"/);
+    const sz = findAttr(content, /<w:sz\s+w:val="(\d+)"/);
+    const bold = /<w:b\/>/.test(content) || /<w:b\s/.test(content);
+    const line = findAttr(content, /<w:spacing[^>]*w:line="(\d+)"/);
+    const flc = findAttr(content, /<w:ind[^>]*w:firstLineChars="(\d+)"/);
+    const jc = findAttr(content, /<w:jc\s+w:val="(\w+)"/);
+
+    styles.push({
+      styleId, name, type,
+      asciiFont, eastAsiaFont: eaFont,
+      sizePt: sz ? parseInt(sz) / 2 : undefined,
+      bold,
+      lineSpacing: line ? parseInt(line) / 240 : undefined,
+      firstLineChars: flc ? parseInt(flc) : undefined,
+      align: jc,
+    });
+  }
+  return styles;
+}
+
+// ========== 段落解析 ==========
+
+function parseParagraphs(docXml: string): ParagraphDetail[] {
+  const paras: ParagraphDetail[] = [];
+  const paraRegex = /<w:p\b[^>]*>([\s\S]*?)<\/w:p>/g;
+  let m;
+  let idx = 0;
+
+  while ((m = paraRegex.exec(docXml)) !== null) {
+    const para = m[1];
+    const texts = findAttrs(para, /<w:t[^>]*>([\s\S]*?)<\/w:t>/g);
+    const text = texts.join('').trim();
+
+    const styleId = findAttr(para, /<w:pStyle\s+w:val="([^"]*)"/);
+    const eaFonts = [...new Set(findAttrs(para, /w:eastAsia="([^"]*)"/g))];
+    const sizes = [...new Set(findAttrs(para, /<w:sz\s+w:val="(\d+)"/g).map(s => parseInt(s) / 2))];
+    const bold = /<w:rPr[^>]*>[\s\S]*?<w:b\/>/.test(para);
+    const italic = /<w:rPr[^>]*>[\s\S]*?<w:i\/>/.test(para);
+
+    const lineAttr = findAttr(para, /<w:spacing[^>]*w:line="(\d+)"/);
+    const flcAttr = findAttr(para, /<w:ind[^>]*w:firstLineChars="(\d+)"/);
+    const leftAttr = findAttr(para, /<w:ind[^>]*w:left="(\d+)"/);
+    const jcAttr = findAttr(para, /<w:jc\s+w:val="(\w+)"/);
+
+    const hasImage = /<w:drawing|<w:pict/.test(para);
+    const hasField = /<w:fldChar|<w:instrText/.test(para);
+
+    paras.push({
+      index: idx++,
+      text: text.substring(0, 200),
+      styleId: styleId || undefined,
+      eastAsiaFonts: eaFonts,
+      sizes,
+      bold,
+      italic,
+      lineSpacing: lineAttr ? parseInt(lineAttr) / 240 : undefined,
+      firstLineChars: flcAttr ? parseInt(flcAttr) : undefined,
+      leftIndent: leftAttr ? parseInt(leftAttr) : undefined,
+      align: jcAttr,
+      hasImage,
+      hasField,
+    });
+  }
+  return paras;
+}
+
+// ========== 媒体 ==========
+
+function parseImages(zip: any): MediaInfo[] {
+  const images: MediaInfo[] = [];
+  for (const [path, file] of Object.entries(zip.files || {})) {
+    const f = file as any;
+    if (path.startsWith('word/media/') && !f.dir) {
+      images.push({
+        path,
+        extension: path.split('.').pop()?.toLowerCase() || '',
+        sizeBytes: 0,
+      });
+    }
+  }
+  return images;
+}
+
+// ========== 表格 ==========
+
+function parseTables(docXml: string): TableInfo[] {
+  const tables: TableInfo[] = [];
+  const tblRegex = /<w:tbl\b[^>]*>([\s\S]*?)<\/w:tbl>/g;
+  let m;
+  let idx = 0;
+
+  while ((m = tblRegex.exec(docXml)) !== null) {
+    const tbl = m[1];
+    const rows = tbl.match(/<w:tr\b/g) || [];
+    const firstRow = tbl.match(/<w:tr\b[^>]*>([\s\S]*?)<\/w:tr>/)?.[1] || '';
+    const cols = firstRow.match(/<w:tc\b/g) || [];
+
+    tables.push({
+      index: idx++,
+      rowCount: rows.length,
+      colCount: cols.length,
+    });
+  }
+  return tables;
+}
+
+// ========== 交叉引用 ==========
+
+function parseCrossRefs(docXml: string): CrossRefInfo {
+  const instrTexts = docXml.match(/<w:instrText[^>]*>([\s\S]*?)<\/w:instrText>/g) || [];
+  const allInstr = instrTexts.join(' ');
+
+  return {
+    refCount: (allInstr.match(/REF\s/g) || []).length,
+    seqCount: (allInstr.match(/SEQ\s/g) || []).length,
+    tocCount: (allInstr.match(/TOC\s/g) || []).length,
+    hyperLinkCount: (allInstr.match(/HYPERLINK/g) || []).length,
+    totalFields: (docXml.match(/<w:fldChar\s+w:fldCharType="begin"/g) || []).length,
+  };
+}
+
+// ========== 文档结构 ==========
+
+function parseStructure(paragraphs: ParagraphDetail[], docXml: string): StructureInfo {
+  // 封面
+  const cover = parseCover(paragraphs);
+
+  // 摘要
+  const abstractCN = parseAbstract(paragraphs, 'cn');
+  const abstractEN = parseAbstract(paragraphs, 'en');
+
+  // 目录
+  const toc = { found: false, hasTocField: /TOC/.test(docXml) };
+
+  // 章节
+  const chapters = parseChapters(paragraphs);
+
+  // 参考文献
+  const references = parseReferences(paragraphs);
+
+  // 致谢
+  const acknowledgments = parseAcknowledgments(paragraphs);
+
+  return { cover, abstractCN, abstractEN, toc, chapters, references, acknowledgments };
+}
+
+function parseCover(paragraphs: ParagraphDetail[]): CoverInfo {
+  const cover: CoverInfo = { found: false, fields: [] };
+  const coverRange = paragraphs.slice(0, 25);
+
+  for (const p of coverRange) {
+    if (!p.text) continue;
+
+    // 学校名称
+    if (!cover.schoolName && /大学$/.test(p.text) && p.text.length < 30) {
+      cover.schoolName = p.text;
+      cover.found = true;
+    }
+
+    // 论文类型
+    if (/^(本科|硕士|博士)?(毕业|学位)?论文/.test(p.text) && p.text.length < 20) {
+      cover.found = true;
+    }
+
+    // 标题
+    if (!cover.title && p.text.length > 8 && p.text.length < 100 &&
+      !p.text.includes('：') && !p.text.includes(':') &&
+      !/^(学院|专业|姓名|学号|指导|导师|日期|完成|学习|申请|届|本科|硕士)/.test(p.text) &&
+      p.sizes.length > 0 && p.sizes[0] >= 14) {
+      cover.title = p.text;
+    }
+
+    // 字段
+    const fieldMatch = p.text.match(/^(学院|专业|姓名|学号|指导教师|导师|学习年限|完成日期|申请学位)\s*[：:]\s*(.+)$/);
+    if (fieldMatch) {
+      cover.fields.push({
+        key: fieldMatch[1],
+        value: fieldMatch[2].trim(),
+        font: p.eastAsiaFonts[0],
+        size: p.sizes[0],
+        bold: p.bold,
+        align: p.align,
+      });
+      cover.found = true;
+    }
+  }
+
+  return cover;
+}
+
+function parseAbstract(paragraphs: ParagraphDetail[], lang: 'cn' | 'en'): AbstractInfo {
+  const info: AbstractInfo = { found: false };
+  const keywords = lang === 'cn' ? '关键词' : 'Key.?words|Keywords';
+  const abstractTitle = lang === 'cn' ? /摘\s*要|摘要/ : /Abstract|ABSTRACT/;
+  const kwRegex = new RegExp(`^${keywords}\\s*[：:]\\s*(.+)$`, 'i');
+
+  let inAbstract = false;
+
+  for (const p of paragraphs) {
+    if (!p.text) continue;
+
+    if (abstractTitle.test(p.text) && p.text.length < 30) {
+      info.found = true;
+      info.title = p.text;
+      info.titleFont = p.eastAsiaFonts[0];
+      info.titleSize = p.sizes[0];
+      inAbstract = true;
+      continue;
+    }
+
+    if (inAbstract) {
+      const kwMatch = p.text.match(kwRegex);
+      if (kwMatch) {
+        info.keywords = kwMatch[1].trim();
+        info.keywordFont = p.eastAsiaFonts[0];
+        inAbstract = false;
+        continue;
+      }
+
+      if (!info.bodyFont && p.eastAsiaFonts.length > 0) {
+        info.bodyFont = p.eastAsiaFonts[0];
+      }
+      if (p.firstLineChars && p.firstLineChars > 0) {
+        info.bodyFirstLineIndent = true;
+      }
+    }
+  }
+
+  return info;
+}
+
+function parseChapters(paragraphs: ParagraphDetail[]): ChapterInfo[] {
+  const chapters: ChapterInfo[] = [];
+
+  const patterns = [
+    { regex: /^第\s*[一二三四五六七八九十]+\s*[章节]/, level: 1 },
+    { regex: /^\d+\.\s+[^\d]/, level: 1 },
+    { regex: /^\d+\.\d+\s+[^\d]/, level: 2 },
+    { regex: /^\d+\.\d+\.\d+\s+[^\d]/, level: 3 },
+  ];
+
+  for (const p of paragraphs) {
+    if (!p.text) continue;
+
+    for (const { regex, level } of patterns) {
+      if (regex.test(p.text)) {
+        chapters.push({
+          level,
+          text: p.text.substring(0, 80),
+          font: p.eastAsiaFonts[0],
+          size: p.sizes[0],
+          bold: p.bold,
+          paragraphIndex: p.index,
+        });
+        break;
+      }
+    }
+  }
+
+  return chapters;
+}
+
+function parseReferences(paragraphs: ParagraphDetail[]): ReferenceInfo {
+  const info: ReferenceInfo = {
+    found: false,
+    itemCount: 0,
+    numberingFormat: 'unknown',
+    hasHangingIndent: false,
+    fonts: [],
+    consistent: true,
+  };
+
+  let inRefs = false;
+  const refParas: ParagraphDetail[] = [];
+
+  for (const p of paragraphs) {
+    if (/^参考文献/.test(p.text) && p.text.length < 20) {
+      inRefs = true;
+      info.found = true;
+      info.titleStyle = p.styleId;
+      continue;
+    }
+    if (inRefs && (/^致\s*谢/.test(p.text) || /^附\s*录/.test(p.text))) break;
+    if (inRefs && p.text.length > 5) {
+      refParas.push(p);
+      info.itemCount++;
+    }
+  }
+
+  if (refParas.length > 0) {
+    // 检测编号格式
+    const firstRef = refParas[0].text;
+    if (/^\[\d+\]/.test(firstRef)) info.numberingFormat = '[N]';
+    else if (/^\d+[.)]/.test(firstRef)) info.numberingFormat = 'N.';
+    else if (/^\d+\./.test(firstRef)) info.numberingFormat = 'N.';
+
+    // 检查悬挂缩进
+    info.hasHangingIndent = refParas.some(p => (p.leftIndent || 0) > 0);
+
+    // 检查字体一致性
+    info.fonts = [...new Set(refParas.flatMap(p => p.eastAsiaFonts))];
+    info.consistent = info.fonts.length <= 1;
+  }
+
+  return info;
+}
+
+function parseAcknowledgments(paragraphs: ParagraphDetail[]): AcknowledgmentInfo {
+  const info: AcknowledgmentInfo = { found: false, paragraphCount: 0 };
+
+  let inAck = false;
+
+  for (const p of paragraphs) {
+    if (/^致\s*谢/.test(p.text) && p.text.length < 20) {
+      info.found = true;
+      info.titleStyle = p.styleId;
+      inAck = true;
+      continue;
+    }
+    if (inAck && p.text.length > 3) {
+      info.paragraphCount++;
+      if (!info.bodyFont && p.eastAsiaFonts.length > 0) {
+        info.bodyFont = p.eastAsiaFonts[0];
+      }
+    }
+  }
+
+  return info;
+}
