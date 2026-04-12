@@ -25,11 +25,14 @@ export async function POST(request: NextRequest) {
         preserveKeyTerms: true,
       });
 
+      const safeName = file.name.replace('.docx', '') + '_降AI率.docx';
+      const encodedName = encodeURIComponent(safeName);
+
       // 返回改写后的 DOCX 文件
       return new NextResponse(result.buffer, {
         headers: {
           'Content-Type': 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
-          'Content-Disposition': `attachment; filename="${encodeURIComponent(file.name.replace('.docx', '') + '_降AI率.docx')}"`,
+          'Content-Disposition': `attachment; filename*=UTF-8''${encodedName}`,
           'X-Rewrite-Stats': JSON.stringify(result.stats),
         },
       });

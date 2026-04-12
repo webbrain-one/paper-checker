@@ -30,9 +30,12 @@ export async function POST(request: NextRequest) {
 
     const result = await formatThesis(thesisBuffer, templateBuffer, preset, coverData, customStyle);
 
+    const safeName = thesisFile.name.replace('.docx', '') + '_formatted.docx';
+    const encodedName = encodeURIComponent(safeName);
+
     const headers: Record<string, string> = {
       'Content-Type': 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
-      'Content-Disposition': `attachment; filename="${encodeURIComponent(thesisFile.name.replace('.docx', '') + '_formatted.docx')}"`,
+      'Content-Disposition': `attachment; filename*=UTF-8''${encodedName}`,
       'X-Format-Stats': JSON.stringify(result.stats),
     };
 
