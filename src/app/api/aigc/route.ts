@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { detectAIGC } from '@/lib/aigc';
+import { detectAIGCV2 } from '@/lib/aigc-v2';
 import { detectAIGCWithLLM } from '@/lib/aigc-llm';
 
 export async function POST(request: NextRequest) {
@@ -29,13 +29,14 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: '文本过短，至少需要50个字符' }, { status: 400 });
     }
 
-    // 规则检测（快，免费）
-    const ruleResult = detectAIGC(text);
+    // V2 规则引擎（增强版）
+    const ruleResult = detectAIGCV2(text);
 
     if (mode === 'rule') {
       return NextResponse.json({
         ...ruleResult,
         detectionMode: 'rule',
+        engineVersion: 'v2',
       });
     }
 
@@ -47,40 +48,35 @@ export async function POST(request: NextRequest) {
         return NextResponse.json({
           ...llmResult,
           detectionMode: 'llm',
+          engineVersion: 'v2',
         });
       }
 
-      // mode === 'both'：融合两个结果
+      // mode === 'both'
       const fusedScore = Math.round(
-        ruleResult.overallScore * 0.3 + llmResult.overallScore * 0.7
+        ruleResult.overallScore * 0.4 + llmResult.overallScore * 0.6
       );
 
       return NextResponse.json({
         overallScore: fusedScore,
-        confidence: ruleResult.suspiciousSentences.length > 5 ? 'high' : 'medium',
+        confidence: ruleResult.confidence,
         breakdown: {
-          // 规则维度
-          perplexity: ruleResult.breakdown.perplexity,
-          burstiness: ruleResult.breakdown.burstiness,
-          vocabulary: ruleResult.breakdown.vocabulary,
-          syntactic: ruleResult.breakdown.syntactic,
-          patterns: ruleResult.breakdown.patterns,
-          coherence: ruleResult.breakdown.coherence,
-          // LLM 维度
+          ...ruleResult.breakdown,
           styleConsistency: llmResult.styleConsistency,
           logicCoherence: llmResult.logicCoherence,
           personalVoice: llmResult.personalVoice,
           patternDensity: llmResult.patternDensity,
         },
+        issues: ruleResult.issues,
         suspiciousSentences: [
           ...ruleResult.suspiciousSentences.slice(0, 5).map(s => ({ ...s, source: 'rule' })),
           ...llmResult.suspiciousPassages.slice(0, 5).map(s => ({
             text: s.text,
             score: s.score,
             reasons: [s.reason],
+            suggestion: s.suggestion,
             paragraphIndex: 0,
             sentenceIndex: 0,
-            suggestion: s.suggestion,
             source: 'llm',
           })),
         ],
@@ -89,17 +85,18 @@ export async function POST(request: NextRequest) {
           ...ruleResult.aiSignals,
           ...(llmResult.overallScore > 60 ? ['LLM 深度分析显示较高的 AI 生成特征'] : []),
         ],
-        summary: llmResult.summary,
+        summary: llmResult.summary || ruleResult.summary,
         llmDetails: llmResult.details,
         detectionMode: 'both',
+        engineVersion: 'v2',
       });
     } catch (llmError: any) {
-      // LLM 失败时降级到纯规则
       console.error('LLM 检测失败，降级到规则模式:', llmError);
       return NextResponse.json({
         ...ruleResult,
         detectionMode: 'rule-fallback',
-        llmError: '深度分析暂时不可用，已降级为快速检测模式',
+        engineVersion: 'v2',
+        llmError: '深度分析暂时不可用，已降级为增强规则检测',
       });
     }
   } catch (error: any) {

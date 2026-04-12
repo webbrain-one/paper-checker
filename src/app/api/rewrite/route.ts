@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { rewriteDocx } from '@/lib/docx-rewrite';
+import { rewriteDocxV2 } from '@/lib/rewrite-v2';
 import { rewriteDocxWithLLM } from '@/lib/docx-rewrite-llm';
 
 function safeHeaderValue(obj: any): string {
@@ -22,23 +23,16 @@ export async function POST(request: NextRequest) {
       }
 
       const intensity = (formData.get('intensity') as 'light' | 'medium' | 'heavy') || 'medium';
-      const strategiesStr = (formData.get('strategies') as string) || 'synonym,restructure,voice';
-      const strategies = strategiesStr.split(',').filter(Boolean) as any[];
-      const engine = (formData.get('engine') as string) || 'rule'; // rule | llm
+      const engine = (formData.get('engine') as string) || 'v2'; // v1 | v2 | llm
 
       const buffer = await file.arrayBuffer();
 
+      const rawName = file.name.replace(/\.docx$/i, '');
+      const safeFileName = rawName.replace(/[^\x20-\x7E]/g, '_') + '_AI_reduced.docx';
+      const encodedName = encodeURIComponent(safeFileName);
+
       if (engine === 'llm') {
-        // LLM 语义级改写
-        const result = await rewriteDocxWithLLM(buffer, {
-          intensity,
-          preserveKeyTerms: true,
-        });
-
-        const rawName = file.name.replace(/\.docx$/i, '');
-        const safeFileName = rawName.replace(/[^\x20-\x7E]/g, '_') + '_AI_reduced.docx';
-        const encodedName = encodeURIComponent(safeFileName);
-
+        const result = await rewriteDocxWithLLM(buffer, { intensity, preserveKeyTerms: true });
         return new NextResponse(result.buffer, {
           headers: {
             'Content-Type': 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
@@ -47,24 +41,31 @@ export async function POST(request: NextRequest) {
             'X-Rewrite-Engine': 'llm',
           },
         });
-      } else {
-        // 规则改写（原有逻辑）
-        const result = await rewriteDocx(buffer, {
+      } else if (engine === 'v2' || engine === 'smart') {
+        // V2 增强改写（推荐）
+        const result = await rewriteDocxV2(buffer, {
           intensity,
-          strategies,
-          preserveKeyTerms: true,
+          isAcademic: true,
         });
-
-        const rawName = file.name.replace(/\.docx$/i, '');
-        const safeFileName = rawName.replace(/[^\x20-\x7E]/g, '_') + '_AI_reduced.docx';
-        const encodedName = encodeURIComponent(safeFileName);
-
         return new NextResponse(result.buffer, {
           headers: {
             'Content-Type': 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
             'Content-Disposition': `attachment; filename*=UTF-8''${encodedName}`,
             'X-Rewrite-Stats': safeHeaderValue(result.stats),
-            'X-Rewrite-Engine': 'rule',
+            'X-Rewrite-Engine': 'v2',
+          },
+        });
+      } else {
+        // V1 原始改写
+        const strategiesStr = (formData.get('strategies') as string) || 'synonym,restructure,voice';
+        const strategies = strategiesStr.split(',').filter(Boolean) as any[];
+        const result = await rewriteDocx(buffer, { intensity, strategies, preserveKeyTerms: true });
+        return new NextResponse(result.buffer, {
+          headers: {
+            'Content-Type': 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+            'Content-Disposition': `attachment; filename*=UTF-8''${encodedName}`,
+            'X-Rewrite-Stats': safeHeaderValue(result.stats),
+            'X-Rewrite-Engine': 'v1',
           },
         });
       }
