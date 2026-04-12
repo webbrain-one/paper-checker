@@ -486,61 +486,57 @@ function parseAbstract(paragraphs: ParagraphDetail[], lang: 'cn' | 'en'): Abstra
   const info: AbstractInfo = { found: false };
   const keywordsLabel = lang === 'cn' ? '关键词' : 'Key.?words|Keywords';
   const abstractTitle = lang === 'cn' ? /摘\s*要/ : /Abstract|ABSTRACT/;
-  // 支持同行格式 "关键词: xxx" 和 "关键词：xxx"
-  const kwRegex = new RegExp(`^${keywordsLabel}\\s*[：:]\\s*(.+)$`, 'i');
+  const kwRegex = new RegExp(keywordsLabel + '\\s*[：:]\\s*(.+)$', 'i');
 
   let inAbstract = false;
   let bodyCount = 0;
 
   for (const p of paragraphs) {
     if (!p.text) continue;
+    const text = p.text.trim();
 
-    // 检测摘要标题（独立的"摘要"或"Abstract"段落）
-    if (abstractTitle.test(p.text) && p.text.length < 30 && !p.text.includes('：') && !p.text.includes(':')) {
+    // 关键词行（优先检测，不管 inAbstract 状态）
+    if (!info.keywords) {
+      const kwMatch = text.match(kwRegex);
+      if (kwMatch) {
+        info.keywords = kwMatch[1].trim();
+        info.keywordFont = p.eastAsiaFonts[0];
+        if (!info.found) info.found = true;
+        inAbstract = false;
+        continue;
+      }
+    }
+
+    // 检测摘要标题（独立的"摘要"或"Abstract"段落，不含冒号）
+    if (abstractTitle.test(text) && text.length < 30 && !text.includes('：') && !text.includes(':')) {
       info.found = true;
-      info.title = p.text;
+      info.title = text;
       info.titleFont = p.eastAsiaFonts[0];
       info.titleSize = p.sizes[0];
       inAbstract = true;
       continue;
     }
 
-    // "摘要: xxx" 或 "Abstract: xxx" 格式（摘要标题和内容同行）
-    if (!info.found && /^(摘要|Abstract)\s*[：:].{10,}/i.test(p.text)) {
+    // "摘要: xxx" 格式（摘要标题和内容同行）
+    if (!info.found && /^(摘要|Abstract)\s*[：:].{10,}/i.test(text)) {
       info.found = true;
       info.title = lang === 'cn' ? '摘要' : 'Abstract';
       inAbstract = true;
       if (p.eastAsiaFonts.length > 0) info.bodyFont = p.eastAsiaFonts[0];
       if (p.firstLineChars && p.firstLineChars > 0) info.bodyFirstLineIndent = true;
       bodyCount++;
-      // 同行的关键词检测
-      const kwMatch = p.text.match(kwRegex);
-      if (kwMatch) {
-        info.keywords = kwMatch[1].trim();
-        info.keywordFont = p.eastAsiaFonts[0];
-        inAbstract = false;
-      }
       continue;
     }
 
     if (inAbstract) {
-      // 关键词行（同行格式）
-      const kwMatch = p.text.match(kwRegex);
-      if (kwMatch) {
-        info.keywords = kwMatch[1].trim();
-        info.keywordFont = p.eastAsiaFonts[0];
-        inAbstract = false;
-        continue;
-      }
-
-      // 遇到下一个大标题就停止
-      if (/^(摘\s*要|Abstract|引\s*言|第[一二三四五六七八九十]+章|参考文献|致\s*谢|附\s*录)/i.test(p.text) && p.text.length < 30 && !abstractTitle.test(p.text)) {
+      // 遇到下一个大标题就停止（但不包括关键词，上面已处理）
+      if (/^(摘\s*要|Abstract|引\s*言|第[一二三四五六七八九十]+章|参考文献|致\s*谢|附\s*录)/i.test(text) && text.length < 30) {
         inAbstract = false;
         continue;
       }
 
       // 摘要正文
-      if (p.text.length > 3) {
+      if (text.length > 3) {
         if (!info.bodyFont && p.eastAsiaFonts.length > 0) {
           info.bodyFont = p.eastAsiaFonts[0];
         }
