@@ -1,6 +1,7 @@
 'use client';
 
 import { useState, useEffect, useRef } from 'react';
+import html2canvas from 'html2canvas';
 
 interface ScoreItem {
   name: string;
@@ -47,6 +48,7 @@ export default function GradeModule() {
   const [error, setError] = useState('');
   const [showLeaderboard, setShowLeaderboard] = useState(true);
   const fileRef = useRef<HTMLInputElement>(null);
+  const resultCardRef = useRef<HTMLDivElement>(null);
 
   // 加载排行榜
   useEffect(() => {
@@ -82,6 +84,71 @@ export default function GradeModule() {
     setResult(null);
     setError('');
     if (fileRef.current) fileRef.current.value = '';
+  };
+
+  const generateImage = async () => {
+    if (!resultCardRef.current || !result) return;
+    
+    try {
+      const canvas = await html2canvas(resultCardRef.current, {
+        backgroundColor: '#ffffff',
+        scale: 2,
+        useCORS: true,
+      });
+      
+      const link = document.createElement('a');
+      link.download = `论文评分_${result.userId}_${result.totalScore}分_${new Date().toLocaleDateString('zh-CN')}.png`;
+      link.href = canvas.toDataURL('image/png');
+      link.click();
+    } catch (error) {
+      console.error('生成图片失败:', error);
+      alert('生成图片失败，请稍后重试');
+    }
+  };
+
+  const getFunnyComment = (totalScore: number, categories: any[]) => {
+    const comments = {
+      excellent: [
+        "哇！这格式规范得让我怀疑你是教务处派来的间谍！🕵️",
+        "论文格式完美得像是用尺子量过一样！建议直接出版！📚",
+        "连标点符号都在正确的位置上，你是处女座吗？♍",
+        "格式如此完美，查重系统都要失业了！😎",
+      ],
+      good: [
+        "格式基本OK，但还有提升空间，就像我的发型一样！💇",
+        "论文格式不错，但离完美还差一个'Ctrl+S'的距离！💾",
+        "格式良好，但老师可能会说：'同学，你的参考文献格式...' 📖",
+        "整体不错，但有些细节需要打磨，就像未完成的雕塑！🗿",
+      ],
+      average: [
+        "格式中规中矩，就像食堂的饭菜——能吃但不够惊艳！🍱",
+        "论文格式像我的房间——需要整理但还能住！🏠",
+        "格式一般，但至少没有把学校名字写错！🏫",
+        "格式得分中等，就像我的期末成绩——及格万岁！🎉",
+      ],
+      poor: [
+        "格式问题有点多，就像我的熬夜次数一样数不清！😴",
+        "论文格式需要急救，建议拨打120格式救援电话！🚑",
+        "格式得分惨不忍睹，但至少比我的情书强！💌",
+        "格式问题太多，老师可能会说：'同学，你这是论文还是草稿？' 📝",
+      ],
+      fail: [
+        "格式问题严重，建议重新学习《论文写作入门》📖",
+        "格式得分太低，连查重系统都看不下去了！😱",
+        "论文格式需要推倒重来，就像我的人生规划一样！🔄",
+        "格式问题多到可以写一篇《论论文格式的100个错误》📚",
+      ],
+    };
+
+    let category: keyof typeof comments;
+    if (totalScore >= 90) category = 'excellent';
+    else if (totalScore >= 80) category = 'good';
+    else if (totalScore >= 70) category = 'average';
+    else if (totalScore >= 60) category = 'poor';
+    else category = 'fail';
+
+    const randomIndex = Math.floor(Math.random() * comments[category].length);
+    return comments[category][randomIndex];
   };
 
   const getGradeColor = (grade: string) => {
@@ -135,12 +202,17 @@ export default function GradeModule() {
 
       {/* 评分结果 */}
       {result && (
-        <div className="space-y-6 animate-fade-in">
+        <div className="space-y-6 animate-fade-in" ref={resultCardRef}>
           <div className="flex items-center justify-between mb-4">
             <h2 className="text-lg font-semibold text-gray-800">🏆 评分结果</h2>
-            <button onClick={handleReset} className="px-3 py-1.5 text-sm bg-gray-100 hover:bg-gray-200 rounded-lg transition-colors">
-              🔄 重新评分
-            </button>
+            <div className="flex gap-2">
+              <button onClick={generateImage} className="px-3 py-1.5 text-sm bg-blue-500 hover:bg-blue-600 text-white rounded-lg transition-colors">
+                📸 生成图片
+              </button>
+              <button onClick={handleReset} className="px-3 py-1.5 text-sm bg-gray-100 hover:bg-gray-200 rounded-lg transition-colors">
+                🔄 重新评分
+              </button>
+            </div>
           </div>
           {/* 总分卡 */}
           <div className={`bg-gradient-to-r ${getGradeColor(result.grade)} rounded-2xl p-8 text-center text-white shadow-lg`}>
@@ -159,6 +231,17 @@ export default function GradeModule() {
                 🏅 当前排名第 {result.leaderboardPosition} 名
               </p>
             )}
+          </div>
+
+          {/* 幽默评语 */}
+          <div className="bg-gradient-to-r from-purple-50 to-pink-50 rounded-2xl border border-purple-100 p-6 text-center">
+            <h3 className="text-lg font-semibold text-purple-800 mb-2">💬 闹闹的评语</h3>
+            <p className="text-purple-700 text-lg italic">
+              "{getFunnyComment(result.totalScore, result.categories)}"
+            </p>
+            <p className="text-sm text-purple-500 mt-2">
+              论文格式就像谈恋爱，细节决定成败！💕
+            </p>
           </div>
 
           {/* 各维度得分 */}
