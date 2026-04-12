@@ -80,16 +80,20 @@ export default function ThesisFormatter({ inputText }: ThesisFormatterProps) {
 
       {/* 技术说明 */}
       <div className="mb-6 p-4 bg-green-50 rounded-xl border border-green-200">
-        <h4 className="text-sm font-medium text-green-800 mb-2">✅ 使用 Python 专业库</h4>
+        <h4 className="text-sm font-medium text-green-800 mb-2">✅ 使用 Python 专业库 + 完整图片支持</h4>
         <div className="text-xs text-green-700 space-y-1">
           <p>• <strong>python-docx</strong>：专业 Word 文档操作</p>
-          <p>• <strong>mammoth</strong>：纯文本 + 语义结构提取</p>
-          <p>• <strong>lxml</strong>：解析 XML，清理污染</p>
-          <p>• <strong>beautifulsoup4</strong>：HTML/XML 清理</p>
+          <p>• <strong>lxml</strong>：解析 XML，提取图片关系</p>
+          <p>• <strong>zipfile</strong>：直接读取 docx 中的图片数据</p>
         </div>
-        <p className="text-xs text-green-600 mt-2 font-medium">
-          模板规则和示例文本彻底分离，不会混入模板示例内容
-        </p>
+        <div className="text-xs text-green-600 mt-2 space-y-1">
+          <p className="font-medium">📸 图片完整保留：</p>
+          <p>• ✅ 封面校徽等固定图片</p>
+          <p>• ✅ 正文实验图、SEM/XPS/XRD 图</p>
+          <p>• ✅ 流程图、示意图、结果图</p>
+          <p>• ✅ 图片和图注对应关系</p>
+          <p>• ✅ 图片顺序和位置</p>
+        </div>
       </div>
 
       {/* 处理流程 */}
