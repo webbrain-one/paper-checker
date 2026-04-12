@@ -8,32 +8,47 @@ interface ThesisFormatterProps {
 
 export default function ThesisFormatter({ inputText }: ThesisFormatterProps) {
   const [isProcessing, setIsProcessing] = useState(false);
-  const [selectedFile, setSelectedFile] = useState<File | null>(null);
+  const [thesisFile, setThesisFile] = useState<File | null>(null);
+  const [templateFile, setTemplateFile] = useState<File | null>(null);
   const [status, setStatus] = useState<string>('');
-  const fileInputRef = useRef<HTMLInputElement>(null);
+  const thesisInputRef = useRef<HTMLInputElement>(null);
+  const templateInputRef = useRef<HTMLInputElement>(null);
 
-  const handleFileSelect = (e: React.ChangeEvent<HTMLInputElement>) => {
+  const handleThesisSelect = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (file) {
-      setSelectedFile(file);
+      setThesisFile(file);
+      setStatus('');
+    }
+  };
+
+  const handleTemplateSelect = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (file) {
+      setTemplateFile(file);
       setStatus('');
     }
   };
 
   const handleFormat = async () => {
-    if (!selectedFile) {
-      alert('请先上传 Word 文件');
+    if (!thesisFile) {
+      alert('请先上传论文文件');
+      return;
+    }
+    if (!templateFile) {
+      alert('请先上传模板文件');
       return;
     }
 
     setIsProcessing(true);
-    setStatus('正在解析原论文...');
+    setStatus('正在解析模板...');
 
     try {
       const formData = new FormData();
-      formData.append('file', selectedFile);
+      formData.append('thesis', thesisFile);
+      formData.append('template', templateFile);
 
-      setStatus('正在调用 Python 处理引擎...');
+      setStatus('正在解析论文结构...');
       
       const response = await fetch('/api/format-thesis', {
         method: 'POST',
@@ -45,16 +60,14 @@ export default function ThesisFormatter({ inputText }: ThesisFormatterProps) {
         throw new Error(errorData.error || '处理失败');
       }
 
-      setStatus('正在下载格式化论文...');
+      setStatus('正在生成格式化论文...');
       
-      // 获取文件 blob
       const blob = await response.blob();
       
-      // 创建下载链接
       const url = window.URL.createObjectURL(blob);
       const a = document.createElement('a');
       a.href = url;
-      a.download = selectedFile.name.replace('.docx', '') + '_格式化.docx';
+      a.download = thesisFile.name.replace('.docx', '') + '_格式化.docx';
       document.body.appendChild(a);
       a.click();
       document.body.removeChild(a);
@@ -75,66 +88,77 @@ export default function ThesisFormatter({ inputText }: ThesisFormatterProps) {
     <div className="card">
       <div className="flex items-center justify-between mb-6">
         <h2 className="text-lg font-semibold text-gray-800">📑 毕业论文格式化</h2>
-        <span className="badge bg-green-100 text-green-700">Python 引擎</span>
+        <span className="badge bg-green-100 text-green-700">模板 + 论文 = 格式化</span>
       </div>
 
-      {/* 技术说明 */}
+      {/* 架构说明 */}
       <div className="mb-6 p-4 bg-green-50 rounded-xl border border-green-200">
-        <h4 className="text-sm font-medium text-green-800 mb-2">✅ 使用 Python 专业库 + 完整图片支持</h4>
+        <h4 className="text-sm font-medium text-green-800 mb-2">✅ 正确架构</h4>
         <div className="text-xs text-green-700 space-y-1">
-          <p>• <strong>python-docx</strong>：专业 Word 文档操作</p>
-          <p>• <strong>lxml</strong>：解析 XML，提取图片关系</p>
-          <p>• <strong>zipfile</strong>：直接读取 docx 中的图片数据</p>
+          <p>1️⃣ <strong>模板文件</strong>：提供格式规则（字体/字号/行距/页边距）</p>
+          <p>2️⃣ <strong>论文文件</strong>：提供内容（标题/摘要/正文/图片）</p>
+          <p>3️⃣ <strong>输出文件</strong>：按模板规则渲染论文内容</p>
         </div>
-        <div className="text-xs text-green-600 mt-2 space-y-1">
-          <p className="font-medium">📸 图片完整保留：</p>
-          <p>• ✅ 封面校徽等固定图片</p>
-          <p>• ✅ 正文实验图、SEM/XPS/XRD 图</p>
-          <p>• ✅ 流程图、示意图、结果图</p>
-          <p>• ✅ 图片和图注对应关系</p>
-          <p>• ✅ 图片顺序和位置</p>
-        </div>
-      </div>
-
-      {/* 处理流程 */}
-      <div className="mb-6 p-4 bg-blue-50 rounded-xl">
-        <h4 className="text-sm font-medium text-blue-800 mb-2">📋 处理流程</h4>
-        <ol className="text-xs text-blue-700 space-y-1 list-decimal list-inside">
-          <li>python-docx 解析原论文文档结构</li>
-          <li>提取封面字段（题目/姓名/学院/学号/导师）</li>
-          <li>提取中英文摘要和关键词</li>
-          <li>识别章节层级（一级/二级/三级标题）</li>
-          <li>提取参考文献和致谢</li>
-          <li>按山西大学样式规则渲染新文档</li>
-          <li>生成完整 .docx 文件下载</li>
-        </ol>
-      </div>
-
-      {/* 上传论文 */}
-      <div className="mb-6">
-        <label className="block text-sm font-medium text-gray-700 mb-3">
-          📄 上传毕业论文
-        </label>
-        <div className="flex gap-2 mb-2">
-          <label className="btn-secondary text-sm py-2 px-4 cursor-pointer flex items-center gap-2">
-            📁 选择 Word 文件
-            <input
-              ref={fileInputRef}
-              type="file"
-              accept=".docx"
-              onChange={handleFileSelect}
-              className="hidden"
-            />
-          </label>
-          {selectedFile && (
-            <span className="text-sm text-green-600 bg-green-50 px-3 py-2 rounded-lg">
-              ✅ {selectedFile.name}
-            </span>
-          )}
-        </div>
-        <p className="text-xs text-gray-400">
-          支持 .docx 格式 | 自动识别文档结构 | 保留原始内容
+        <p className="text-xs text-green-600 mt-2 font-medium">
+          模板规则和示例文本彻底分离，不会混入模板示例内容
         </p>
+      </div>
+
+      {/* 上传区域 */}
+      <div className="grid grid-cols-1 md:grid-cols-2 gap-4 mb-6">
+        {/* 模板上传 */}
+        <div className="p-4 border-2 border-dashed border-gray-200 rounded-xl">
+          <label className="block text-sm font-medium text-gray-700 mb-2">
+            📋 第一步：上传模板文件
+          </label>
+          <p className="text-xs text-gray-400 mb-3">
+            上传学校提供的论文格式模板（.docx）
+          </p>
+          <div className="flex gap-2">
+            <label className="btn-secondary text-sm py-2 px-4 cursor-pointer">
+              📁 选择模板
+              <input
+                ref={templateInputRef}
+                type="file"
+                accept=".docx"
+                onChange={handleTemplateSelect}
+                className="hidden"
+              />
+            </label>
+            {templateFile && (
+              <span className="text-sm text-blue-600 bg-blue-50 px-3 py-2 rounded-lg truncate max-w-[200px]">
+                ✅ {templateFile.name}
+              </span>
+            )}
+          </div>
+        </div>
+
+        {/* 论文上传 */}
+        <div className="p-4 border-2 border-dashed border-gray-200 rounded-xl">
+          <label className="block text-sm font-medium text-gray-700 mb-2">
+            📄 第二步：上传论文文件
+          </label>
+          <p className="text-xs text-gray-400 mb-3">
+            上传您的毕业论文（.docx），可以是纯文字版
+          </p>
+          <div className="flex gap-2">
+            <label className="btn-secondary text-sm py-2 px-4 cursor-pointer">
+              📁 选择论文
+              <input
+                ref={thesisInputRef}
+                type="file"
+                accept=".docx"
+                onChange={handleThesisSelect}
+                className="hidden"
+              />
+            </label>
+            {thesisFile && (
+              <span className="text-sm text-green-600 bg-green-50 px-3 py-2 rounded-lg truncate max-w-[200px]">
+                ✅ {thesisFile.name}
+              </span>
+            )}
+          </div>
+        </div>
       </div>
 
       {/* 状态显示 */}
@@ -151,7 +175,7 @@ export default function ThesisFormatter({ inputText }: ThesisFormatterProps) {
       {/* 生成按钮 */}
       <button
         onClick={handleFormat}
-        disabled={isProcessing || !selectedFile}
+        disabled={isProcessing || !thesisFile || !templateFile}
         className="w-full bg-gradient-to-r from-purple-500 to-pink-500 hover:from-purple-600 hover:to-pink-600 text-white font-medium py-3 px-6 rounded-lg transition-all duration-200 shadow-md hover:shadow-lg disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center gap-2"
       >
         {isProcessing ? (
@@ -163,33 +187,34 @@ export default function ThesisFormatter({ inputText }: ThesisFormatterProps) {
             处理中...
           </>
         ) : (
-          <>📥 开始格式化</>
+          <>📥 第三步：生成格式化论文</>
         )}
       </button>
 
-      {/* 格式说明 */}
+      {/* 处理流程 */}
       <div className="mt-6 p-4 bg-gray-50 rounded-xl">
-        <h4 className="text-sm font-medium text-gray-700 mb-2">📖 山西大学格式参数</h4>
-        <div className="text-xs text-gray-600 grid grid-cols-2 gap-2">
+        <h4 className="text-sm font-medium text-gray-700 mb-2">📋 处理流程</h4>
+        <ol className="text-xs text-gray-600 space-y-1 list-decimal list-inside">
+          <li>解析模板文件，提取格式规则（字体/字号/行距/页边距）</li>
+          <li>解析论文文件，提取内容结构（封面/摘要/章节/图片）</li>
+          <li>按模板规则渲染论文内容</li>
+          <li>生成新的格式化 Word 文档</li>
+        </ol>
+      </div>
+
+      {/* 支持的功能 */}
+      <div className="mt-4 p-4 bg-blue-50 rounded-xl">
+        <h4 className="text-sm font-medium text-blue-800 mb-2">✅ 支持的功能</h4>
+        <div className="text-xs text-blue-700 grid grid-cols-2 gap-2">
           <div>
-            <p className="font-medium">📄 页面</p>
-            <p>• A4，内侧2.5cm，外侧2.0cm</p>
-            <p>• 上下各2.5cm</p>
+            <p>• 自动识别封面字段</p>
+            <p>• 中英文摘要分离</p>
+            <p>• 章节层级识别</p>
           </div>
           <div>
-            <p className="font-medium">📝 正文</p>
-            <p>• 宋体五号 (10.5pt)</p>
-            <p>• 1.5倍行距，首行缩进</p>
-          </div>
-          <div>
-            <p className="font-medium">📌 标题</p>
-            <p>• 一级：黑体五号加粗</p>
-            <p>• 二级：楷体五号加粗</p>
-          </div>
-          <div>
-            <p className="font-medium">📑 摘要</p>
-            <p>• 中文：楷体五号</p>
-            <p>• 英文：Times New Roman</p>
+            <p>• 图片完整保留</p>
+            <p>• 表格结构保留</p>
+            <p>• 参考文献格式化</p>
           </div>
         </div>
       </div>
@@ -200,10 +225,8 @@ export default function ThesisFormatter({ inputText }: ThesisFormatterProps) {
           ⚠️ <strong>注意事项：</strong>
         </p>
         <ul className="text-xs text-yellow-600 mt-1 space-y-1 list-disc list-inside">
-          <li>模板规则和示例文本完全分离，不会混入模板示例内容</li>
-          <li>自动识别封面字段，保留原始标题和姓名</li>
-          <li>按标题层级自动套用样式（一级黑体、二级楷体）</li>
-          <li>保留参考文献和致谢内容</li>
+          <li>模板只提供格式规则，不会把模板示例内容写入输出</li>
+          <li>论文内容会被重新格式化，不会沿用原论文错误格式</li>
           <li>建议下载后检查格式是否完全符合要求</li>
         </ul>
       </div>
