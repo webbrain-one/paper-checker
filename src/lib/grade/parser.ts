@@ -418,6 +418,10 @@ function parseCover(paragraphs: ParagraphDetail[]): CoverInfo {
   const knownLabels = ['学院', '专业', '姓名', '学号', '指导教师', '导师', '学习年限', '完成日期', '申请学位', '题目'];
   const labelSet = new Set(knownLabels);
 
+  // 标题收集（处理多行标题）
+  let titleLines: string[] = [];
+  let titleStarted = false;
+
   for (let i = 0; i < coverRange.length; i++) {
     const p = coverRange[i];
     if (!p.text) continue;
@@ -467,6 +471,38 @@ function parseCover(paragraphs: ParagraphDetail[]): CoverInfo {
       }
     }
 
+    // 格式3：空格分隔格式 "学    院          自动化与软件学院"
+    const spaceMatch = p.text.match(/^(学院|专业|姓名|学号|指导教师|导师|学习年限|完成日期|申请学位|题目)\s{2,}(.+)$/);
+    if (spaceMatch) {
+      cover.fields.push({
+        key: spaceMatch[1],
+        value: spaceMatch[2].trim(),
+        font: p.eastAsiaFonts[0],
+        size: p.sizes[0],
+        bold: p.bold,
+        align: p.align,
+      });
+      cover.found = true;
+      continue;
+    }
+
+    // 格式4：题目格式 "题    目    基于SpringBoot的支教管理系统"
+    const titleMatch = p.text.match(/^题\s*目\s{2,}(.+)$/);
+    if (titleMatch) {
+      titleLines.push(titleMatch[1].trim());
+      titleStarted = true;
+      cover.found = true;
+      continue;
+    }
+
+    // 收集标题的后续行（缩进的行）
+    if (titleStarted && /^\s{5,}/.test(p.text) && p.text.trim().length > 0) {
+      titleLines.push(p.text.trim());
+      continue;
+    } else if (titleStarted) {
+      titleStarted = false;
+    }
+
     // 标题（较长、非标签、非学校名、非类型、字号较大）
     if (!cover.title && p.text.length > 8 && p.text.length < 100 &&
       !p.text.includes('：') && !p.text.includes(':') &&
@@ -477,6 +513,11 @@ function parseCover(paragraphs: ParagraphDetail[]): CoverInfo {
       !/^\d+$/.test(p.text)) {
       cover.title = p.text;
     }
+  }
+
+  // 处理收集到的多行标题
+  if (titleLines.length > 0 && !cover.title) {
+    cover.title = titleLines.join(' ').replace(/\s+/g, ' ').trim();
   }
 
   return cover;
@@ -556,10 +597,10 @@ function parseChapters(paragraphs: ParagraphDetail[]): ChapterInfo[] {
   const chapters: ChapterInfo[] = [];
 
   const patterns = [
-    { regex: /^第\s*[一二三四五六七八九十]+\s*[章节]/, level: 1 },
-    { regex: /^\d+\.\s+[^\d]/, level: 1 },
-    { regex: /^\d+\.\d+\s+[^\d]/, level: 2 },
-    { regex: /^\d+\.\d+\.\d+\s+[^\d]/, level: 3 },
+    { regex: /^第\s*[一二三四五六七八九十]+\\s*[章节]/, level: 1 },
+    { regex: /^\d+\.[\s\S]*[^\d]/, level: 1 },  // 匹配"1. 标题"或"1.标题"
+    { regex: /^\d+\.\d+[\s\S]*[^\d]/, level: 2 },  // 匹配"1.1 标题"或"1.1标题"
+    { regex: /^\d+\.\d+\.\d+[\s\S]*[^\d]/, level: 3 },  // 匹配"1.1.1 标题"或"1.1.1标题"
   ];
 
   // 找到摘要结束位置（跳过摘要区域的假标题）
