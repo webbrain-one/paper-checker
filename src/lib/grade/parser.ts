@@ -295,7 +295,12 @@ function parseParagraphs(docXml: string): ParagraphDetail[] {
   while ((m = paraRegex.exec(docXml)) !== null) {
     const para = m[1];
     const texts = findAttrs(para, /<w:t[^>]*>([\s\S]*?)<\/w:t>/g);
-    const text = texts.join('').trim();
+    let text = texts.join('').trim();
+    
+    // 过滤掉包含XML标签的文本
+    if (text.includes('<w:') || text.includes('</w:')) {
+      text = '';
+    }
 
     const styleId = findAttr(para, /<w:pStyle\s+w:val="([^"]*)"/);
     const eaFonts = [...new Set(findAttrs(para, /w:eastAsia="([^"]*)"/g))];
@@ -414,6 +419,22 @@ function parseCover(paragraphs: ParagraphDetail[]): CoverInfo {
   const cover: CoverInfo = { found: false, fields: [] };
   const coverRange = paragraphs.slice(0, 30);
 
+  // 调试信息：记录前10个段落
+  console.log('=== 封面解析调试 ===');
+  for (let i = 0; i < Math.min(10, coverRange.length); i++) {
+    const p = coverRange[i];
+    console.log(`段落${i}: "${p.text}"`);
+    console.log(`  长度: ${p.text.length}`);
+    console.log(`  包含制表符: ${p.text.includes('\t')}`);
+    console.log(`  包含空格: ${p.text.includes(' ')}`);
+    // 显示字符编码
+    const charCodes = [];
+    for (let j = 0; j < Math.min(20, p.text.length); j++) {
+      charCodes.push(p.text.charCodeAt(j));
+    }
+    console.log(`  前20个字符编码: ${charCodes.join(', ')}`);
+  }
+
   // 已知标签
   const knownLabels = ['学院', '专业', '姓名', '学号', '指导教师', '导师', '学习年限', '完成日期', '申请学位', '题目'];
   const labelSet = new Set(knownLabels);
@@ -472,7 +493,8 @@ function parseCover(paragraphs: ParagraphDetail[]): CoverInfo {
     }
 
     // 格式3：空格分隔格式 "学    院          自动化与软件学院"
-    const spaceMatch = p.text.match(/^(学院|专业|姓名|学号|指导教师|导师|学习年限|完成日期|申请学位|题目)\s{2,}(.+)$/);
+    // 支持制表符和多个空格
+    const spaceMatch = p.text.match(/^(学院|专业|姓名|学号|指导教师|导师|学习年限|完成日期|申请学位|题目)[\s\t]{2,}(.+)$/);
     if (spaceMatch) {
       cover.fields.push({
         key: spaceMatch[1],
@@ -487,7 +509,8 @@ function parseCover(paragraphs: ParagraphDetail[]): CoverInfo {
     }
 
     // 格式4：题目格式 "题    目    基于SpringBoot的支教管理系统"
-    const titleMatch = p.text.match(/^题\s*目\s{2,}(.+)$/);
+    // 支持制表符和多个空格
+    const titleMatch = p.text.match(/^题[\s\t]*目[\s\t]{2,}(.+)$/);
     if (titleMatch) {
       titleLines.push(titleMatch[1].trim());
       titleStarted = true;

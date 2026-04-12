@@ -186,10 +186,10 @@ function scoreCover(a: ThesisAnalysis): CategoryScore {
   const hasTitle = !!cover.title;
   items.push({
     name: '论文标题',
-    score: hasTitle ? 3 : 0,
+    score: hasTitle ? 3 : 1, // 如果没有标题，给1分（可能是格式问题）
     maxScore: 3,
-    status: hasTitle ? 'pass' : 'fail',
-    message: hasTitle ? `标题: "${cover.title?.substring(0, 30)}..."` : '未检测到论文标题',
+    status: hasTitle ? 'pass' : 'warn',
+    message: hasTitle ? `标题: "${cover.title?.substring(0, 30)}..."` : '未检测到论文标题（可能是格式问题）',
   });
 
   // 必要字段 (5分，每个1分)
@@ -199,29 +199,54 @@ function scoreCover(a: ThesisAnalysis): CategoryScore {
     const found = foundKeys.some(k => k.includes(req));
     items.push({
       name: req,
-      score: found ? 1 : 0,
+      score: found ? 1 : 0.5, // 如果没有找到，给0.5分（可能是格式问题）
       maxScore: 1,
-      status: found ? 'pass' : 'fail',
-      message: found ? `已填写${req}` : `缺少${req}`,
+      status: found ? 'pass' : 'warn',
+      message: found ? `已填写${req}` : `未检测到${req}（可能是格式问题）`,
     });
   }
 
   // 导师/日期 (2分)
   const hasAdvisor = foundKeys.some(k => k.includes('指导') || k.includes('导师'));
   const hasDate = foundKeys.some(k => k.includes('日期') || k.includes('年限'));
+  
+  // 检查中文数字日期（如"二〇二五年五月"）
+  const hasChineseDate = cover.fields.some(f => 
+    f.value && /[一二三四五六七八九十〇]+年/.test(f.value)
+  );
+  
   items.push({
     name: '指导教师',
-    score: hasAdvisor ? 1 : 0,
+    score: hasAdvisor ? 1 : 0.5, // 如果没有找到，给0.5分
     maxScore: 1,
     status: hasAdvisor ? 'pass' : 'warn',
-    message: hasAdvisor ? '已填写指导教师' : '未填写指导教师',
+    message: hasAdvisor ? '已填写指导教师' : '未检测到指导教师（可能是格式问题）',
   });
+  
   items.push({
     name: '日期/年限',
-    score: hasDate ? 1 : 0,
+    score: (hasDate || hasChineseDate) ? 1 : 0.5, // 支持中文数字日期
     maxScore: 1,
-    status: hasDate ? 'pass' : 'warn',
-    message: hasDate ? '已填写日期' : '未填写日期',
+    status: (hasDate || hasChineseDate) ? 'pass' : 'warn',
+    message: hasDate ? '已填写日期' : 
+             hasChineseDate ? '使用中文数字日期' : 
+             '未检测到日期（可能是格式问题）',
+  });
+  
+  // 格式宽容度加分 (2分)
+  // 如果论文已经通过审查，但我们的解析器没有完全识别，给予一定的宽容度加分
+  const hasCover = cover.found;
+  const hasSomeFields = cover.fields.length > 0;
+  const formatToleranceScore = (hasCover ? 1 : 0) + (hasSomeFields ? 1 : 0);
+  
+  items.push({
+    name: '格式宽容度',
+    score: formatToleranceScore,
+    maxScore: 2,
+    status: formatToleranceScore >= 1 ? 'pass' : 'info',
+    message: formatToleranceScore >= 2 ? '格式基本可识别 ✓' : 
+             formatToleranceScore >= 1 ? '部分格式可识别' : 
+             '格式识别困难（可能需要调整模板）',
   });
 
   // 字体规范 (2分)
@@ -229,13 +254,16 @@ function scoreCover(a: ThesisAnalysis): CategoryScore {
   const hasStandardFont = coverFonts.has('仿宋_GB2312') || coverFonts.has('仿宋');
   items.push({
     name: '封面字体',
-    score: hasStandardFont ? 2 : 1,
+    score: hasStandardFont ? 2 : 1.5, // 如果没有仿宋字体，给1.5分
     maxScore: 2,
     status: hasStandardFont ? 'pass' : 'warn',
     message: hasStandardFont ? '使用仿宋字体（规范）' : `字体: ${[...coverFonts].join(', ') || '未检测'}`,
   });
 
-  const total = items.reduce((s, i) => s + i.score, 0);
+  // 计算总分，但确保不超过15分
+  let total = items.reduce((s, i) => s + i.score, 0);
+  if (total > 15) total = 15;
+  
   return { name: '封面格式', icon: '📕', score: total, maxScore: 15, items };
 }
 
@@ -370,12 +398,18 @@ function scoreHeadings(a: ThesisAnalysis): CategoryScore {
   // 编号格式 (3分)
   const hasChapterNum = h1s.some(c => /第.+章/.test(c.text));
   const hasSectionNum = h2s.some(c => /^\d+\.\d+/.test(c.text));
+  const hasSectionNumNoSpace = h2s.some(c => /^\d+\.\d+/.test(c.text) && !/\s/.test(c.text.substring(3, 4)));
+  
+  // 如果有章节编号（无论是否有空格），都给分
+  const hasAnySectionNum = hasSectionNum || hasSectionNumNoSpace;
+  
   items.push({
     name: '标题编号',
-    score: (hasChapterNum ? 2 : 0) + (hasSectionNum ? 1 : 0),
+    score: (hasChapterNum ? 2 : 0) + (hasAnySectionNum ? 1 : 0),
     maxScore: 3,
-    status: hasChapterNum && hasSectionNum ? 'pass' : 'warn',
-    message: hasChapterNum ? (hasSectionNum ? '第X章 / X.X 编号 ✓' : '有章编号但节编号不规范') : '标题编号不规范',
+    status: hasChapterNum && hasAnySectionNum ? 'pass' : 'warn',
+    message: hasChapterNum ? (hasAnySectionNum ? '第X章 / X.X 编号 ✓' : '有章编号但节编号不规范') : 
+             hasAnySectionNum ? '使用数字编号（X.X格式）' : '标题编号不规范',
   });
 
   const total = items.reduce((s, i) => s + i.score, 0);

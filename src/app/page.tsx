@@ -1,12 +1,10 @@
 'use client';
 
 import { useState } from 'react';
-import PlagiarismModule from '@/components/PlagiarismModule';
 import AIGCModule from '@/components/AIGCModule';
-import ModularFormatter from '@/components/ModularFormatter';
 import GradeModule from '@/components/GradeModule';
 
-type TabType = 'plagiarism' | 'aigc' | 'format' | 'grade';
+type TabType = 'aigc' | 'grade';
 
 export default function Home() {
   const [activeTab, setActiveTab] = useState<TabType>('grade');
@@ -14,8 +12,6 @@ export default function Home() {
   const tabs = [
     { key: 'grade' as TabType, label: '格式评分', icon: '🏆', color: 'amber' },
     { key: 'aigc' as TabType, label: 'AIGC检测', icon: '🤖', color: 'purple' },
-    { key: 'format' as TabType, label: '论文格式化', icon: '📑', color: 'emerald' },
-    { key: 'plagiarism' as TabType, label: '论文查重', icon: '📊', color: 'blue' },
   ];
 
   return (
@@ -30,7 +26,7 @@ export default function Home() {
               </div>
               <div>
                 <h1 className="text-lg sm:text-xl font-bold text-gray-800">论文工具箱</h1>
-                <p className="text-xs sm:text-sm text-gray-500 hidden sm:block">格式评分 · AIGC检测 · 智能降重 · 论文查重</p>
+                <p className="text-xs sm:text-sm text-gray-500 hidden sm:block">格式评分 · AIGC检测 · 智能降重</p>
               </div>
             </div>
             <a
@@ -70,14 +66,12 @@ export default function Home() {
       <main className="max-w-7xl mx-auto px-4 sm:px-6 pb-12">
         {activeTab === 'grade' && <GradeModule />}
         {activeTab === 'aigc' && <AIGCModule />}
-        {activeTab === 'format' && <ModularFormatter />}
-        {activeTab === 'plagiarism' && <PlagiarismModule />}
       </main>
 
       {/* 底部 */}
       <footer className="text-center text-gray-400 text-xs py-8 px-4">
         <p>⚠️ 检测结果仅供参考，不构成学术建议</p>
-        <p className="mt-1">10维度深度分析 · 格式评分排名 · 专业解剖报告</p>
+        <p className="mt-1">格式评分 · AIGC检测 · 智能降重</p>
       </footer>
     </div>
   );
