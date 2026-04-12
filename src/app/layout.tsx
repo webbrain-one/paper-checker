@@ -2,9 +2,9 @@ import type { Metadata } from 'next';
 import './globals.css';
 
 export const metadata: Metadata = {
-  title: '论文查重降重工具 - Paper Checker',
-  description: '智能论文查重、AI检测、一键降重工具。支持中英文论文，基于文本特征分析，有效降低重复率和AI检测率。',
-  keywords: '论文查重, 降重, AI检测, 论文降重, 重复率检测, Paper Checker',
+  title: '论文工具箱 - 查重 · AIGC检测 · 降重 · 格式化',
+  description: '一站式论文工具：查重检测、AIGC分析、智能降重、毕业论文格式化。支持 .docx 文件上传，保留原始格式。',
+  keywords: '论文查重, AI检测, AIGC, 降重, 论文格式化, 毕业论文',
 };
 
 export default function RootLayout({
@@ -14,9 +14,6 @@ export default function RootLayout({
 }) {
   return (
     <html lang="zh-CN">
-      <head>
-        <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>📝</text></svg>" />
-      </head>
       <body>{children}</body>
     </html>
   );

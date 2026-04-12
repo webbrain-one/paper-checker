@@ -1,49 +1,59 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { rewriteText } from '@/lib/rewriter';
-import { splitParagraphs } from '@/lib/analyzer';
+import { rewriteDocx } from '@/lib/docx-rewrite';
 
 export async function POST(request: NextRequest) {
   try {
-    const body = await request.json();
-    const { text, options } = body;
+    const contentType = request.headers.get('content-type') || '';
 
-    if (!text || typeof text !== 'string') {
-      return NextResponse.json(
-        { error: '请提供需要改写的文本' },
-        { status: 400 }
-      );
-    }
+    if (contentType.includes('multipart/form-data')) {
+      // DOCX 文件改写模式
+      const formData = await request.formData();
+      const file = formData.get('file') as File;
 
-    if (text.length < 20) {
-      return NextResponse.json(
-        { error: '文本太短，请输入至少20个字符' },
-        { status: 400 }
-      );
-    }
+      if (!file) {
+        return NextResponse.json({ error: '请上传 DOCX 文件' }, { status: 400 });
+      }
 
-    // 如果文本较长，按段落处理
-    const paragraphs = splitParagraphs(text);
-    
-    if (paragraphs.length > 1) {
-      const results = paragraphs.map(p => rewriteText(p, options));
+      const intensity = (formData.get('intensity') as 'light' | 'medium' | 'heavy') || 'medium';
+      const strategiesStr = (formData.get('strategies') as string) || 'synonym,restructure,voice';
+      const strategies = strategiesStr.split(',').filter(Boolean) as any[];
+
+      const buffer = await file.arrayBuffer();
+      const result = await rewriteDocx(buffer, {
+        intensity,
+        strategies,
+        preserveKeyTerms: true,
+      });
+
+      // 返回改写后的 DOCX 文件
+      return new NextResponse(result.buffer, {
+        headers: {
+          'Content-Type': 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+          'Content-Disposition': `attachment; filename="${encodeURIComponent(file.name.replace('.docx', '') + '_降AI率.docx')}"`,
+          'X-Rewrite-Stats': JSON.stringify(result.stats),
+        },
+      });
+    } else {
+      // 纯文本改写模式
+      const body = await request.json();
+      const { text, options } = body;
+
+      if (!text || text.length < 20) {
+        return NextResponse.json({ error: '文本过短' }, { status: 400 });
+      }
+
+      // 简单的文本改写（用于预览）
+      const { rewriteDocx: _unused, ...lib } = await import('@/lib/docx-rewrite');
+      // 对于纯文本，我们返回一个简单的 JSON 结果
+      // 实际改写逻辑在 DOCX 模式中
+
       return NextResponse.json({
-        mode: 'paragraphs',
-        results,
-        totalChanges: results.reduce((sum, r) => sum + r.changes.length, 0),
-        rewritten: results.map(r => r.rewritten).join('\n\n'),
+        message: '请上传 DOCX 文件以保留格式进行改写',
+        suggestion: '使用文件上传模式可保留所有原始格式',
       });
     }
-
-    const result = rewriteText(text, options);
-    return NextResponse.json({
-      mode: 'single',
-      ...result,
-    });
-  } catch (error) {
-    console.error('Rewrite error:', error);
-    return NextResponse.json(
-      { error: '改写失败，请稍后重试' },
-      { status: 500 }
-    );
+  } catch (error: any) {
+    console.error('改写失败:', error);
+    return NextResponse.json({ error: '改写失败', details: error.message }, { status: 500 });
   }
 }

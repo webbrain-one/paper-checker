@@ -1,7 +1,7 @@
 {
   "name": "paper-checker",
-  "version": "1.0.0",
-  "description": "论文查重、AI检测、智能降重工具",
+  "version": "2.0.0",
+  "description": "论文工具箱 - 查重 · AIGC检测 · 智能降重 · 格式化",
   "private": true,
   "scripts": {
     "dev": "next dev",
@@ -20,12 +20,12 @@
   },
   "devDependencies": {
     "@types/file-saver": "^2.0.7",
-    "@types/node": "^22.0.0",
-    "@types/react": "^19.0.0",
-    "@types/react-dom": "^19.0.0",
+    "@types/node": "^22.10.5",
+    "@types/react": "^19.0.3",
+    "@types/react-dom": "^19.0.2",
     "autoprefixer": "^10.4.20",
     "postcss": "^8.4.49",
     "tailwindcss": "^3.4.17",
-    "typescript": "^5.7.0"
+    "typescript": "^5.7.3"
   }
 }
