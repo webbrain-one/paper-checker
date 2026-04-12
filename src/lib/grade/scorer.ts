@@ -120,20 +120,28 @@ function scorePageSetup(a: ThesisAnalysis): CategoryScore {
     message: isA4 ? 'A4 标准纸型' : `非A4纸型 (${ps.widthCm}×${ps.heightCm}cm)`,
   });
 
-  // 页边距 (4分) - 标准2.54cm左右
+  // 页边距 (4分) - 标准2.0-3.5cm
   const margins = [ps.marginTopCm, ps.marginBottomCm, ps.marginLeftCm, ps.marginRightCm];
   const marginNames = ['上', '下', '左', '右'];
-  const marginScore = margins.reduce((s, m, i) => {
-    const ok = m >= 2.0 && m <= 3.5;
-    if (!ok) items.push({
-      name: `${marginNames[i]}边距`,
-      score: 0,
-      maxScore: 1,
-      status: 'fail',
-      message: `${marginNames[i]}边距${m}cm（建议2.0-3.5cm）`,
-    });
-    return s + (ok ? 1 : 0);
-  }, 0);
+  const marginFails: string[] = [];
+  let marginScore = 0;
+  for (let i = 0; i < margins.length; i++) {
+    const ok = margins[i] >= 2.0 && margins[i] <= 3.5;
+    if (ok) {
+      marginScore++;
+    } else {
+      marginFails.push(`${marginNames[i]}${margins[i]}cm`);
+    }
+  }
+  items.push({
+    name: '页边距',
+    score: marginScore,
+    maxScore: 4,
+    status: marginScore === 4 ? 'pass' : marginScore >= 2 ? 'warn' : 'fail',
+    message: marginScore === 4
+      ? `上${ps.marginTopCm} 下${ps.marginBottomCm} 左${ps.marginLeftCm} 右${ps.marginRightCm} cm ✓`
+      : `${marginFails.join(' ')} 超出范围(建议2.0-3.5cm)`,
+  });
 
   // 分节 (2分)
   const hasSections = a.pageSetup.sectionCount >= 2;

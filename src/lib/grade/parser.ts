@@ -484,9 +484,10 @@ function parseCover(paragraphs: ParagraphDetail[]): CoverInfo {
 
 function parseAbstract(paragraphs: ParagraphDetail[], lang: 'cn' | 'en'): AbstractInfo {
   const info: AbstractInfo = { found: false };
-  const keywords = lang === 'cn' ? '关键词' : 'Key.?words|Keywords';
+  const keywordsLabel = lang === 'cn' ? '关键词' : 'Key.?words|Keywords';
   const abstractTitle = lang === 'cn' ? /摘\s*要/ : /Abstract|ABSTRACT/;
-  const kwRegex = new RegExp(`^${keywords}\\s*[：:]\\s*(.+)$`, 'i');
+  // 支持同行格式 "关键词: xxx" 和 "关键词：xxx"
+  const kwRegex = new RegExp(`^${keywordsLabel}\\s*[：:]\\s*(.+)$`, 'i');
 
   let inAbstract = false;
   let bodyCount = 0;
@@ -494,8 +495,8 @@ function parseAbstract(paragraphs: ParagraphDetail[], lang: 'cn' | 'en'): Abstra
   for (const p of paragraphs) {
     if (!p.text) continue;
 
-    // 检测摘要标题
-    if (abstractTitle.test(p.text) && p.text.length < 30) {
+    // 检测摘要标题（独立的"摘要"或"Abstract"段落）
+    if (abstractTitle.test(p.text) && p.text.length < 30 && !p.text.includes('：') && !p.text.includes(':')) {
       info.found = true;
       info.title = p.text;
       info.titleFont = p.eastAsiaFonts[0];
@@ -504,20 +505,26 @@ function parseAbstract(paragraphs: ParagraphDetail[], lang: 'cn' | 'en'): Abstra
       continue;
     }
 
-    // "摘要:" 作为段落开头（如"摘要: 含三氟乙氧基..."）
+    // "摘要: xxx" 或 "Abstract: xxx" 格式（摘要标题和内容同行）
     if (!info.found && /^(摘要|Abstract)\s*[：:].{10,}/i.test(p.text)) {
       info.found = true;
       info.title = lang === 'cn' ? '摘要' : 'Abstract';
       inAbstract = true;
-      // 这段内容本身也是摘要正文
       if (p.eastAsiaFonts.length > 0) info.bodyFont = p.eastAsiaFonts[0];
       if (p.firstLineChars && p.firstLineChars > 0) info.bodyFirstLineIndent = true;
       bodyCount++;
+      // 同行的关键词检测
+      const kwMatch = p.text.match(kwRegex);
+      if (kwMatch) {
+        info.keywords = kwMatch[1].trim();
+        info.keywordFont = p.eastAsiaFonts[0];
+        inAbstract = false;
+      }
       continue;
     }
 
     if (inAbstract) {
-      // 关键词行
+      // 关键词行（同行格式）
       const kwMatch = p.text.match(kwRegex);
       if (kwMatch) {
         info.keywords = kwMatch[1].trim();
@@ -526,7 +533,7 @@ function parseAbstract(paragraphs: ParagraphDetail[], lang: 'cn' | 'en'): Abstra
         continue;
       }
 
-      // 遇到下一个大标题或参考文献就停止
+      // 遇到下一个大标题就停止
       if (/^(摘\s*要|Abstract|引\s*言|第[一二三四五六七八九十]+章|参考文献|致\s*谢|附\s*录)/i.test(p.text) && p.text.length < 30 && !abstractTitle.test(p.text)) {
         inAbstract = false;
         continue;
@@ -558,8 +565,23 @@ function parseChapters(paragraphs: ParagraphDetail[]): ChapterInfo[] {
     { regex: /^\d+\.\d+\.\d+\s+[^\d]/, level: 3 },
   ];
 
+  // 找到摘要结束位置（跳过摘要区域的假标题）
+  let abstractEnd = 0;
+  let foundAbstract = false;
+  for (let i = 0; i < paragraphs.length; i++) {
+    if (/摘\s*要|Abstract/i.test(paragraphs[i].text) && paragraphs[i].text.length < 30) {
+      foundAbstract = true;
+    }
+    if (foundAbstract && /关键词|Keywords/i.test(paragraphs[i].text)) {
+      abstractEnd = i + 1;
+      break;
+    }
+  }
+
   for (const p of paragraphs) {
     if (!p.text) continue;
+    // 跳过摘要区域的假标题
+    if (p.index < abstractEnd) continue;
 
     for (const { regex, level } of patterns) {
       if (regex.test(p.text)) {
@@ -601,8 +623,11 @@ function parseReferences(paragraphs: ParagraphDetail[]): ReferenceInfo {
     }
     if (inRefs && (/^致谢$/.test(p.text) || /^致 谢$/.test(p.text) || /^附录/.test(p.text))) break;
     if (inRefs && p.text.length > 5) {
-      // 检查是否是参考文献条目（有编号开头）
-      if (/^\[?\d+\]?[.)\s]/.test(p.text) || /^\[\d+\]/.test(p.text)) {
+      // 参考文献条目：有编号开头 或 无编号（直接以作者名开头，含[J][M]等标识）
+      const hasNumbering = /^\[?\d+\]?[.)\s]/.test(p.text) || /^\[\d+\]/.test(p.text);
+      const hasRefMarker = /\[J\]|\[M\]|\[C\]|\[D\]|\[EB\/OL\]|\[S\]/.test(p.text);
+      const looksLikeRef = p.text.length > 20 && (hasNumbering || hasRefMarker || /^[A-Z]/.test(p.text));
+      if (looksLikeRef) {
         refParas.push(p);
         info.itemCount++;
       }

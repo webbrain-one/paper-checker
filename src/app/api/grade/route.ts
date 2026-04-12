@@ -1,7 +1,4 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { writeFile, readFile, mkdir } from 'fs/promises';
-import { join } from 'path';
-import { existsSync } from 'fs';
 
 function safeHeaderValue(obj: any): string {
   const json = JSON.stringify(obj);
@@ -10,29 +7,38 @@ function safeHeaderValue(obj: any): string {
   );
 }
 
-const LEADERBOARD_PATH = '/tmp/thesis_leaderboard.json';
+// 用内存存储排行榜（每次冷启动重置，但至少不会崩溃）
+let leaderboardCache: any[] = [];
+let cacheLoaded = false;
 
 async function loadLeaderboard(): Promise<any[]> {
+  if (cacheLoaded) return leaderboardCache;
   try {
-    const data = await readFile(LEADERBOARD_PATH, 'utf-8');
-    return JSON.parse(data);
+    const { readFile } = await import('fs/promises');
+    const data = await readFile('/tmp/thesis_leaderboard.json', 'utf-8');
+    leaderboardCache = JSON.parse(data);
+    cacheLoaded = true;
   } catch {
-    return [];
+    leaderboardCache = [];
+    cacheLoaded = true;
   }
+  return leaderboardCache;
 }
 
-async function saveLeaderboard(entries: any[]) {
+async function saveLeaderboardSafe(entries: any[]) {
   try {
-    // 不保存文件名，只保留用户ID、分数、等级、时间
+    const { writeFile } = await import('fs/promises');
     const cleanEntries = entries.map(e => ({
       userId: e.userId,
       score: e.score,
       grade: e.grade,
       timestamp: e.timestamp,
     }));
-    await writeFile(LEADERBOARD_PATH, JSON.stringify(cleanEntries, null, 2));
+    await writeFile('/tmp/thesis_leaderboard.json', JSON.stringify(cleanEntries));
+    leaderboardCache = cleanEntries;
   } catch (e) {
-    console.error('Save leaderboard failed:', e);
+    // 保存失败不影响评分
+    console.warn('Leaderboard save failed (non-critical):', e);
   }
 }
 
@@ -45,11 +51,9 @@ export async function POST(request: NextRequest) {
     if (!file) {
       return NextResponse.json({ error: '请上传 DOCX 文件' }, { status: 400 });
     }
-
     if (!userId) {
       return NextResponse.json({ error: '请输入学号/昵称作为ID' }, { status: 400 });
     }
-
     if (userId.length > 30) {
       return NextResponse.json({ error: 'ID不能超过30个字符' }, { status: 400 });
     }
@@ -64,42 +68,29 @@ export async function POST(request: NextRequest) {
     const { scoreThesis } = await import('@/lib/grade/scorer');
     const result = scoreThesis(analysis, userId);
 
-    // 保存到排行榜
-    const leaderboard = await loadLeaderboard();
-    // 如果已存在同ID，更新分数（取最高分）
-    const existingIdx = leaderboard.findIndex(e => e.userId === userId);
-    if (existingIdx >= 0) {
-      if (result.totalScore > leaderboard[existingIdx].score) {
-        leaderboard[existingIdx] = {
-          userId,
-          score: result.totalScore,
-          grade: result.grade,
-          timestamp: result.timestamp,
-        };
+    // 排行榜（失败不影响评分结果）
+    let position = 0;
+    try {
+      const leaderboard = await loadLeaderboard();
+      const existingIdx = leaderboard.findIndex(e => e.userId === userId);
+      if (existingIdx >= 0) {
+        if (result.totalScore > leaderboard[existingIdx].score) {
+          leaderboard[existingIdx] = { userId, score: result.totalScore, grade: result.grade, timestamp: result.timestamp };
+        }
+      } else {
+        leaderboard.push({ userId, score: result.totalScore, grade: result.grade, timestamp: result.timestamp });
       }
-    } else {
-      leaderboard.push({
-        userId,
-        score: result.totalScore,
-        grade: result.grade,
-        timestamp: result.timestamp,
-      });
+      leaderboard.sort((a, b) => b.score - a.score);
+      position = leaderboard.findIndex(e => e.userId === userId) + 1;
+      await saveLeaderboardSafe(leaderboard.slice(0, 100));
+    } catch (e) {
+      console.warn('Leaderboard operation failed:', e);
     }
-    // 按分数排序，保留前100
-    leaderboard.sort((a, b) => b.score - a.score);
-    await saveLeaderboard(leaderboard.slice(0, 100));
 
-    return NextResponse.json({
-      ...result,
-      rank: result.rank,
-      leaderboardPosition: leaderboard.findIndex(e => e.userId === userId) + 1,
-    });
+    return NextResponse.json({ ...result, leaderboardPosition: position || undefined });
   } catch (error: any) {
     console.error('评分失败:', error);
-    return NextResponse.json(
-      { error: '评分失败', details: error.message },
-      { status: 500 }
-    );
+    return NextResponse.json({ error: '评分失败', details: error.message }, { status: 500 });
   }
 }
 
