@@ -9,6 +9,7 @@ export async function POST(request: NextRequest) {
     const preset = (formData.get('preset') as string) || 'general';
     const coverDataStr = formData.get('coverData') as string;
     const customStyleStr = formData.get('customStyle') as string;
+    const includeAudit = formData.get('includeAudit') === 'true';
 
     if (!thesisFile) {
       return NextResponse.json({ error: '请上传论文文件' }, { status: 400 });
@@ -29,13 +30,21 @@ export async function POST(request: NextRequest) {
 
     const result = await formatThesis(thesisBuffer, templateBuffer, preset, coverData, customStyle);
 
-    return new NextResponse(result.buffer, {
-      headers: {
-        'Content-Type': 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
-        'Content-Disposition': `attachment; filename="${encodeURIComponent(thesisFile.name.replace('.docx', '') + '_formatted.docx')}"`,
-        'X-Format-Stats': JSON.stringify(result.stats),
-      },
-    });
+    const headers: Record<string, string> = {
+      'Content-Type': 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+      'Content-Disposition': `attachment; filename="${encodeURIComponent(thesisFile.name.replace('.docx', '') + '_formatted.docx')}"`,
+      'X-Format-Stats': JSON.stringify(result.stats),
+    };
+
+    if (includeAudit && result.audit) {
+      headers['X-Audit-Report'] = JSON.stringify({
+        summary: result.audit.summary,
+        risks: result.audit.risks,
+        recommendations: result.audit.recommendations,
+      });
+    }
+
+    return new NextResponse(result.buffer, { headers });
   } catch (error: any) {
     console.error('格式化失败:', error);
     return NextResponse.json({ error: '格式化失败', details: error.message }, { status: 500 });

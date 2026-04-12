@@ -36,7 +36,9 @@ import {
   Tab,
   TabStopType,
   ShadingType,
+  ExternalHyperlink,
 } from 'docx';
+import { auditDocx, type AuditReport } from './docx-audit';
 
 // ========== 类型定义 ==========
 
@@ -57,6 +59,9 @@ export interface StyleRules {
     heading1: string;
     heading2: string;
     heading3: string;
+    caption: string;
+    reference: string;
+    abstract: string;
   };
   sizes: {
     title: number;      // pt
@@ -65,12 +70,15 @@ export interface StyleRules {
     heading3: number;
     body: number;
     caption: number;
+    footnote: number;
+    reference: number;
   };
   lineSpacing: number;  // 倍数，如 1.5
   paragraphSpacing: {
     before: number;  // twips
     after: number;
   };
+  firstLineIndent: number; // 首行缩进（twips），如两个字符
   coverFields: CoverField[];
 }
 
@@ -142,6 +150,9 @@ const PRESETS: Record<string, StyleRules> = {
       heading1: '黑体',
       heading2: '黑体',
       heading3: '黑体',
+      caption: '宋体',
+      reference: '宋体',
+      abstract: '宋体',
     },
     sizes: {
       title: 22,    // 小二
@@ -150,9 +161,12 @@ const PRESETS: Record<string, StyleRules> = {
       heading3: 13, // 小四加粗
       body: 12,     // 小四
       caption: 10.5,// 五号
+      footnote: 9,  // 小五
+      reference: 10.5, // 五号
     },
     lineSpacing: 1.5,
     paragraphSpacing: { before: 0, after: 0 },
+    firstLineIndent: convertInchesToTwip(0.39), // 约2个字符
     coverFields: [
       { label: '论文题目', value: '{{title}}', font: '黑体', size: 22, align: 'center' },
       { label: '学院', value: '{{college}}', font: '宋体', size: 16 },
@@ -177,6 +191,9 @@ const PRESETS: Record<string, StyleRules> = {
       heading1: '黑体',
       heading2: '黑体',
       heading3: '黑体',
+      caption: '宋体',
+      reference: '宋体',
+      abstract: '宋体',
     },
     sizes: {
       title: 22,
@@ -185,9 +202,12 @@ const PRESETS: Record<string, StyleRules> = {
       heading3: 13,
       body: 12,
       caption: 10.5,
+      footnote: 9,
+      reference: 10.5,
     },
     lineSpacing: 1.5,
     paragraphSpacing: { before: 0, after: 0 },
+    firstLineIndent: convertInchesToTwip(0.39),
     coverFields: [
       { label: '清华大学', value: '', font: '黑体', size: 26, align: 'center' },
       { label: '本科毕业论文', value: '', font: '黑体', size: 22, align: 'center' },
@@ -211,6 +231,9 @@ const PRESETS: Record<string, StyleRules> = {
       heading1: '黑体',
       heading2: '黑体',
       heading3: '黑体',
+      caption: '宋体',
+      reference: '宋体',
+      abstract: '宋体',
     },
     sizes: {
       title: 22,
@@ -219,9 +242,12 @@ const PRESETS: Record<string, StyleRules> = {
       heading3: 13,
       body: 12,
       caption: 10.5,
+      footnote: 9,
+      reference: 10.5,
     },
     lineSpacing: 1.5,
     paragraphSpacing: { before: 0, after: 0 },
+    firstLineIndent: convertInchesToTwip(0.39),
     coverFields: [
       { label: '毕业论文', value: '', font: '黑体', size: 26, align: 'center' },
       { label: '题目', value: '{{title}}', font: '宋体', size: 18, align: 'center' },
@@ -536,6 +562,9 @@ async function extractTemplateStyles(buffer: ArrayBuffer): Promise<StyleRules> {
       heading1: defaultFont,
       heading2: defaultFont,
       heading3: defaultFont,
+      caption: defaultFont,
+      reference: defaultFont,
+      abstract: defaultFont,
     },
     sizes: {
       title: 22,
@@ -544,9 +573,12 @@ async function extractTemplateStyles(buffer: ArrayBuffer): Promise<StyleRules> {
       heading3: 13,
       body: 12,
       caption: 10.5,
+      footnote: 9,
+      reference: 10.5,
     },
     lineSpacing: lineSpacingValue,
     paragraphSpacing: { before: 0, after: 0 },
+    firstLineIndent: convertInchesToTwip(0.39),
     coverFields: PRESETS.general.coverFields,
   };
 }
@@ -798,6 +830,7 @@ export interface FormatResult {
     tables: number;
     references: number;
   };
+  audit?: AuditReport;
 }
 
 export async function formatThesis(
@@ -807,6 +840,15 @@ export async function formatThesis(
   coverData?: Record<string, string>,
   customStyle?: Partial<StyleRules>
 ): Promise<FormatResult> {
+  // 0. 先审计输入论文
+  let inputAudit: AuditReport | undefined;
+  try {
+    inputAudit = await auditDocx(thesisBuffer);
+  } catch (e) {
+    // 审计失败不影响主流程
+    console.warn('Input audit failed:', e);
+  }
+
   // 1. 获取样式规则
   let style: StyleRules;
   if (templateBuffer) {
@@ -934,6 +976,7 @@ export async function formatThesis(
       tables: content.tables.length,
       references: content.references.length,
     },
+    audit: inputAudit,
   };
 }
 

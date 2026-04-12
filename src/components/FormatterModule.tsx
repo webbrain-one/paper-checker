@@ -7,21 +7,39 @@ export default function FormatterModule() {
   const [templateFile, setTemplateFile] = useState<File | null>(null);
   const [preset, setPreset] = useState('general');
   const [isProcessing, setIsProcessing] = useState(false);
+  const [isAuditing, setIsAuditing] = useState(false);
   const [error, setError] = useState('');
   const [stats, setStats] = useState<any>(null);
+  const [auditReport, setAuditReport] = useState<any>(null);
   const [coverData, setCoverData] = useState<Record<string, string>>({});
   const [showCoverForm, setShowCoverForm] = useState(false);
   const thesisRef = useRef<HTMLInputElement>(null);
   const templateRef = useRef<HTMLInputElement>(null);
+  const auditRef = useRef<HTMLInputElement>(null);
+
+  const handleAudit = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    setIsAuditing(true); setError(''); setAuditReport(null);
+    try {
+      const fd = new FormData();
+      fd.append('file', file);
+      const res = await fetch('/api/audit', { method: 'POST', body: fd });
+      if (!res.ok) { const d = await res.json(); throw new Error(d.error); }
+      setAuditReport(await res.json());
+    } catch (e: any) { setError(e.message); }
+    finally { setIsAuditing(false); if (auditRef.current) auditRef.current.value = ''; }
+  };
 
   const handleFormat = async () => {
     if (!thesisFile) { setError('请上传论文文件'); return; }
-    setIsProcessing(true); setError(''); setStats(null);
+    setIsProcessing(true); setError(''); setStats(null); setAuditReport(null);
     try {
       const fd = new FormData();
       fd.append('thesis', thesisFile);
       if (templateFile) fd.append('template', templateFile);
       fd.append('preset', preset);
+      fd.append('includeAudit', 'true');
       if (Object.keys(coverData).length > 0) {
         fd.append('coverData', JSON.stringify(coverData));
       }
@@ -32,6 +50,8 @@ export default function FormatterModule() {
       }
       const statsHeader = res.headers.get('X-Format-Stats');
       if (statsHeader) setStats(JSON.parse(statsHeader));
+      const auditHeader = res.headers.get('X-Audit-Report');
+      if (auditHeader) setAuditReport(JSON.parse(auditHeader));
       const blob = await res.blob();
       const url = URL.createObjectURL(blob);
       const a = document.createElement('a');
@@ -48,6 +68,22 @@ export default function FormatterModule() {
     { id: 'shanxi', name: '山西大学', desc: '黑体标题 + 宋体正文' },
     { id: 'tsinghua', name: '清华大学', desc: '清华本科毕业论文' },
   ];
+
+  const getSeverityColor = (severity: string) => {
+    switch (severity) {
+      case 'high': return 'bg-red-100 text-red-700 border-red-200';
+      case 'medium': return 'bg-yellow-100 text-yellow-700 border-yellow-200';
+      default: return 'bg-blue-100 text-blue-700 border-blue-200';
+    }
+  };
+
+  const getSeverityIcon = (severity: string) => {
+    switch (severity) {
+      case 'high': return '❌';
+      case 'medium': return '⚠️';
+      default: return 'ℹ️';
+    }
+  };
 
   return (
     <div className="space-y-6">
@@ -155,6 +191,19 @@ export default function FormatterModule() {
         )}
       </div>
 
+      {/* 独立审计功能 */}
+      <div className="bg-white rounded-2xl shadow-sm border border-gray-100 p-6">
+        <h3 className="font-semibold text-gray-700 mb-2">🔍 文档审计（参考 thesis-docx）</h3>
+        <p className="text-sm text-gray-500 mb-4">
+          独立检测文档中的隐藏问题：样式覆盖、firstLineChars缩进、REF域过期、分节异常等。
+        </p>
+        <button onClick={() => auditRef.current?.click()} disabled={isAuditing}
+          className="w-full py-2.5 bg-gradient-to-r from-amber-500 to-orange-500 text-white rounded-xl font-medium shadow-md hover:shadow-lg transition-all disabled:opacity-50">
+          {isAuditing ? '审计中...' : '🔍 上传 DOCX 进行审计'}
+        </button>
+        <input ref={auditRef} type="file" accept=".docx" onChange={handleAudit} className="hidden" />
+      </div>
+
       {/* 操作按钮 */}
       <div className="flex flex-col items-center gap-3">
         <button
@@ -197,23 +246,78 @@ export default function FormatterModule() {
         </div>
       )}
 
+      {/* 审计报告 */}
+      {auditReport && (
+        <div className="bg-white rounded-2xl shadow-sm border border-gray-100 p-6">
+          <h3 className="font-semibold text-gray-700 mb-4">📋 文档审计报告</h3>
+
+          {/* 摘要 */}
+          {auditReport.summary && (
+            <div className="grid grid-cols-2 sm:grid-cols-3 gap-3 mb-4">
+              <div className="p-3 bg-gray-50 rounded-lg text-center">
+                <p className="text-lg font-bold text-gray-700">{auditReport.summary.totalParagraphs || 0}</p>
+                <p className="text-xs text-gray-500">段落数</p>
+              </div>
+              <div className="p-3 bg-gray-50 rounded-lg text-center">
+                <p className="text-lg font-bold text-gray-700">{auditReport.summary.totalSections || 0}</p>
+                <p className="text-xs text-gray-500">分节数</p>
+              </div>
+              <div className="p-3 bg-gray-50 rounded-lg text-center">
+                <p className="text-lg font-bold text-gray-700">{auditReport.summary.totalStyles || 0}</p>
+                <p className="text-xs text-gray-500">样式数</p>
+              </div>
+            </div>
+          )}
+
+          {/* 风险项 */}
+          {auditReport.risks?.length > 0 && (
+            <div className="mb-4">
+              <h4 className="text-sm font-medium text-gray-600 mb-2">⚠️ 风险项 ({auditReport.risks.length})</h4>
+              <div className="space-y-2 max-h-48 overflow-y-auto">
+                {auditReport.risks.slice(0, 10).map((risk: any, i: number) => (
+                  <div key={i} className={`p-3 rounded-lg border text-sm ${getSeverityColor(risk.severity)}`}>
+                    <span className="mr-2">{getSeverityIcon(risk.severity)}</span>
+                    {risk.message}
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+
+          {/* 建议 */}
+          {auditReport.recommendations?.length > 0 && (
+            <div>
+              <h4 className="text-sm font-medium text-gray-600 mb-2">💡 建议</h4>
+              <ul className="space-y-1">
+                {auditReport.recommendations.map((rec: string, i: number) => (
+                  <li key={i} className="text-sm text-gray-600 flex items-start gap-2">
+                    <span className="text-emerald-500">•</span>
+                    {rec}
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
+        </div>
+      )}
+
       {/* 功能说明 */}
       <div className="bg-white rounded-2xl shadow-sm border border-gray-100 p-6">
         <h3 className="font-semibold text-gray-700 mb-4">🛠️ 格式化能力</h3>
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
           {[
             { icon: '📐', title: '页边距/页面尺寸', desc: '严格按模板提取，A4纸型' },
-            { icon: '🔤', title: '字体字号', desc: '标题黑体、正文宋体等' },
-            { icon: '📏', title: '行距/段间距', desc: '1.5倍行距等标准格式' },
+            { icon: '🔤', title: '字体字号', desc: '标题黑体、正文宋体、图注五号等' },
+            { icon: '📏', title: '行距/段间距', desc: '1.5倍行距，首行缩进两字符' },
             { icon: '📑', title: '封面信息', desc: '自动识别+手动填写' },
-            { icon: '📚', title: '章节层级', desc: '自动识别标题级别' },
+            { icon: '📚', title: '章节层级', desc: '自动识别标题级别(H1/H2/H3)' },
             { icon: '🖼️', title: '图片保留', desc: '完整保留论文中的图片' },
             { icon: '📊', title: '表格保留', desc: '保留表格结构和内容' },
             { icon: '📖', title: '参考文献', desc: '格式化参考文献列表' },
             { icon: '📝', title: '摘要/致谢', desc: '中英文摘要、致谢' },
-            { icon: '🔢', title: '页码', desc: '自动添加页码' },
-            { icon: '🎨', title: '自定义模板', desc: '上传任意 .docx 模板' },
-            { icon: '🔄', title: '内容保护', desc: '不改变任何原文内容' },
+            { icon: '🔢', title: '页码', desc: '自动添加页码（居中底部）' },
+            { icon: '🔍', title: 'OOXML审计', desc: '检测隐藏格式问题（参考thesis-docx）' },
+            { icon: '🎨', title: '自定义模板', desc: '上传任意 .docx 模板，自动提取样式' },
           ].map(({ icon, title, desc }) => (
             <div key={title} className="flex items-start gap-3">
               <span className="text-xl">{icon}</span>
