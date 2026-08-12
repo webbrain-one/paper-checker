@@ -1,3 +1,5 @@
+
+
 # 📝 论文工具箱 Paper Checker
 
 一站式论文工具：查重检测 · AIGC分析 · 智能降重 · 格式规范
@@ -31,7 +33,7 @@
 ## 技术栈
 
 - **前端**：Next.js 15 + React 19 + TailwindCSS
-- **文档处理**：docx + jszip + mammoth（TypeScript 全栈）
+- **文档处理**：docx + jszip + mammoth（TypeScript 全栈） + python-docx（Python 格式化引擎）
 - **部署**：Vercel
 
 ## 本地开发
